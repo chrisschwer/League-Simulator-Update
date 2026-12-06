@@ -1157,8 +1157,10 @@ render_verlauf_page <- function(view, daten, output_dir, now = Sys.time(),
   fehler <- isTRUE(attr(kandidaten, "fehler"))
   if (fehler) kandidaten <- NULL
   message("generate_static_site: ", hingucker_logzeile(kandidaten))
-  inhalt <- render_hingucker(kandidaten, hingucker_fenster_text(now),
-                             anzahl = HINGUCKER_ANZAHL, fehler = fehler)
+  erweitert <- isTRUE(attr(kandidaten, "erweitert"))
+  fenster <- hingucker_fenster_text(now, ende = if (erweitert) attr(kandidaten, "fenster_ende"))
+  inhalt <- render_hingucker(kandidaten, fenster, anzahl = HINGUCKER_ANZAHL,
+                             fehler = fehler, erweitert = erweitert)
 
   html <- paste0(
     "<!doctype html>\n<html lang=\"de\">\n<head>\n",

@@ -19,7 +19,7 @@ ShinyApp/public/
 ├── index.html          # Bundesliga
 ├── <league>.html       # one per active league (ten since the Sept. 2026 expansion)
 ├── rl-aufstieg.html    # Regionalliga promotion page
-├── hingucker.html      # Hingucker der Woche: the five most interesting games of the next seven days
+├── hingucker.html      # Hingucker der Woche: the five most interesting games of the next seven days (fewer than five: the next five games, plus everything up to that week's Sunday)
 ├── methodik.html       # Methodik, content from RCode/site_assets/methodik_content.html
 ├── <league>-verlauf.html  # ELO-Verlauf per league (#184); written when league data is present, kept otherwise (#289)
 └── assets/

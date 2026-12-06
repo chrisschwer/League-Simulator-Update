@@ -779,7 +779,8 @@ render_ausblick <- function(ausblick, runde) {
 # nach Score sortiert, siehe hingucker_kandidaten()). `fenster` ist der
 # Datumstext fuer den Untertitel. Ohne Kandidaten steht eine Leermeldung statt
 # einer leeren Seite; `fehler` zeigt statt dessen einen Hinweis.
-render_hingucker <- function(kandidaten, fenster, anzahl = 5L, fehler = FALSE) {
+render_hingucker <- function(kandidaten, fenster, anzahl = 5L, fehler = FALSE,
+                             erweitert = FALSE) {
   kopf <- paste0(
     "<section id=\"hingucker\">\n",
     "<p class=\"eyebrow\">Hingucker der Woche</p>\n"
@@ -815,6 +816,11 @@ render_hingucker <- function(kandidaten, fenster, anzahl = 5L, fehler = FALSE) {
     "Produkt. Die Offenheit eines Teams wird dabei an der typischen Offenheit ",
     "seiner Liga gemessen (Median über alle Teams), damit Ligen mit weniger ",
     "Zonen oder klareren Saisons nicht untergehen.</p>\n",
+    if (erweitert) {
+      paste0("<p class=\"sectionlead\">In den nächsten sieben Tagen stehen weniger ",
+             "als fünf Spiele an. Der Zeitraum reicht deshalb bis zum Sonntag der ",
+             "Woche, in der das fünfte anstehende Spiel liegt.</p>\n")
+    },
     "<p class=\"oddslegend\">Balken: <span class=\"chip h\"></span><b>Sieg Heim</b>",
     "<span class=\"chip x\"></span><b>Remis</b>",
     "<span class=\"chip a\"></span><b>Sieg Gast</b> — Angaben in Prozent</p>\n",
