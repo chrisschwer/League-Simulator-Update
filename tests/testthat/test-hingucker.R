@@ -224,9 +224,13 @@ hg_league_data <- function(spiele) {
 hg_jetzt <- as.POSIXct("2026-10-31 10:00", tz = "UTC")  # Samstag, 11:00 Berlin
 
 test_that("das Fenster reicht von heute (inklusive) sieben Berliner Kalendertage", {
+  # Fuenf Spiele im Fenster, damit die Erweiterung (siehe unten) nicht greift.
   ld <- list(bundesliga = hg_league_data(list(
     hg_spiel(1, "2026-10-31 14:30", 1, 2),   # heute, noch offen
     hg_spiel(2, "2026-11-06 19:00", 3, 4),   # letzter Tag
+    hg_spiel(6, "2026-11-02 19:00", 11, 12),
+    hg_spiel(7, "2026-11-03 19:00", 13, 14),
+    hg_spiel(8, "2026-11-04 19:00", 15, 16),
     hg_spiel(3, "2026-11-06 23:30", 5, 6),   # 7.11., 00:30 Berlin -> draussen
     hg_spiel(4, "2026-11-07 12:00", 7, 8),   # draussen
     hg_spiel(5, "2026-10-30 19:00", 9, 10)   # gestern
@@ -235,7 +239,8 @@ test_that("das Fenster reicht von heute (inklusive) sieben Berliner Kalendertage
   k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
                                now = hg_jetzt)
 
-  expect_setequal(k$fixture_id, c(1, 2))
+  expect_setequal(k$fixture_id, c(1, 2, 6, 7, 8))
+  expect_false(attr(k, "erweitert"))
 })
 
 test_that("offene und laufende Spiele zaehlen; offene Anstosszeit bleibt drin", {
@@ -371,6 +376,141 @@ test_that("ein ueberdurchschnittlich offenes Frauenspiel schlaegt ein typisches 
                                now = hg_jetzt)
 
   expect_equal(k$liga[1], "frauen_bundesliga")
+})
+
+# hg_jetzt ist Samstag, 31.10.2026; das reguläre Fenster endet Freitag, 6.11.
+hg_ende <- function(k) attr(k, "fenster_ende")
+
+test_that("unter fuenf Spielen im Fenster: die naechsten fuenf, dann alles bis zum Sonntag ihrer Woche", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-11-01 14:30", 1, 2),   # im Fenster
+    hg_spiel(2, "2026-11-03 19:00", 3, 4),   # im Fenster
+    hg_spiel(3, "2026-11-10 19:00", 5, 6),   # 3.
+    hg_spiel(4, "2026-11-11 19:00", 7, 8),   # 4.
+    hg_spiel(5, "2026-11-12 19:00", 9, 10),  # 5. (Donnerstag)
+    hg_spiel(6, "2026-11-15 14:30", 11, 12), # Sonntag derselben Woche: drin
+    hg_spiel(7, "2026-11-16 19:00", 13, 14)  # Montag danach: draussen
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:6)
+  expect_true(attr(k, "erweitert"))
+  expect_equal(hg_ende(k), as.Date("2026-11-15"))
+})
+
+test_that("das fuenfte Spiel an einem Sonntag: das Fenster endet an diesem Sonntag", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-11-01 14:30", 1, 2),
+    hg_spiel(2, "2026-11-10 19:00", 3, 4),
+    hg_spiel(3, "2026-11-11 19:00", 5, 6),
+    hg_spiel(4, "2026-11-12 19:00", 7, 8),
+    hg_spiel(5, "2026-11-15 14:30", 9, 10),  # 5., Sonntag
+    hg_spiel(6, "2026-11-15 17:30", 11, 12), # derselbe Sonntag: drin
+    hg_spiel(7, "2026-11-16 19:00", 13, 14)  # Montag: draussen
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:6)
+  expect_equal(hg_ende(k), as.Date("2026-11-15"))
+})
+
+test_that("das Zaehlen der fuenf Spiele geht ueber alle Ligen, nach Anstoss", {
+  env <- hg_env_bundesliga()
+  env$Ergebnis_frauen_bundesliga <- hg_gleichverteilt(14L)
+  ld <- list(
+    bundesliga = hg_league_data(list(
+      hg_spiel(1, "2026-11-01 14:30", 1, 2),
+      hg_spiel(2, "2026-11-12 19:00", 3, 4),
+      hg_spiel(3, "2026-11-23 19:00", 5, 6)    # spaeter als das fuenfte
+    )),
+    frauen_bundesliga = hg_league_data(list(
+      hg_spiel(4, "2026-11-10 19:00", 1, 2),
+      hg_spiel(5, "2026-11-11 19:00", 3, 4),
+      hg_spiel(6, "2026-11-14 12:00", 5, 6)    # 5. insgesamt (Samstag)
+    ))
+  )
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga", "frauen_bundesliga"), env, ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id[k$liga == "bundesliga"], c(1, 2))
+  expect_setequal(k$fixture_id[k$liga == "frauen_bundesliga"], c(4, 5, 6))
+  expect_equal(hg_ende(k), as.Date("2026-11-15"))
+})
+
+test_that("mit fuenf Spielen im Fenster bleibt es beim regulaeren Fenster", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-11-01 14:30", 1, 2),
+    hg_spiel(2, "2026-11-02 14:30", 3, 4),
+    hg_spiel(3, "2026-11-03 14:30", 5, 6),
+    hg_spiel(4, "2026-11-04 14:30", 7, 8),
+    hg_spiel(5, "2026-11-06 14:30", 9, 10),
+    hg_spiel(6, "2026-11-08 14:30", 11, 12)  # ausserhalb, bleibt draussen
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:5)
+  expect_false(attr(k, "erweitert"))
+  expect_equal(hg_ende(k), as.Date("2026-11-06"))
+})
+
+test_that("laufende Spiele zaehlen bei der Erweiterung zu den fuenf und bleiben im Pool", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-10-31 09:30", 1, 2, status = "1H"),  # laeuft: 1.
+    hg_spiel(2, "2026-11-10 19:00", 3, 4),
+    hg_spiel(3, "2026-11-11 19:00", 5, 6),
+    hg_spiel(4, "2026-11-12 19:00", 7, 8),
+    hg_spiel(5, "2026-11-13 19:00", 9, 10),                # 5. (Freitag)
+    hg_spiel(6, "2026-11-15 19:00", 11, 12)                # Sonntag: drin
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:6)
+  expect_true(k$laeuft[k$fixture_id == 1])
+})
+
+test_that("gibt es insgesamt weniger als fuenf Spiele, kommen alle bis zum Sonntag des letzten", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-11-01 14:30", 1, 2),
+    hg_spiel(2, "2026-11-11 19:00", 3, 4)    # Mittwoch
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:2)
+  expect_true(attr(k, "erweitert"))
+  expect_equal(hg_ende(k), as.Date("2026-11-15"))
+})
+
+test_that("ohne zusaetzliche Spiele ausserhalb des Fensters gilt nichts als erweitert", {
+  ld <- list(bundesliga = hg_league_data(list(
+    hg_spiel(1, "2026-11-01 14:30", 1, 2),
+    hg_spiel(2, "2026-11-03 14:30", 3, 4)
+  )))
+
+  k <- hg$hingucker_kandidaten(hg_views("bundesliga"), hg_env_bundesliga(), ld,
+                               now = hg_jetzt)
+
+  expect_setequal(k$fixture_id, 1:2)
+  expect_false(attr(k, "erweitert"))
+})
+
+test_that("das erweiterte Fenster steht im Untertitel und in der Logzeile", {
+  expect_equal(hg$hingucker_fenster_text(hg_jetzt, ende = as.Date("2026-11-15")),
+               "31.10. – 15.11.")
+  k <- data.frame(score = 10, liga_label = "Bundesliga")
+  attr(k, "erweitert") <- TRUE
+  attr(k, "fenster_ende") <- as.Date("2026-11-15")
+  expect_match(hg$hingucker_logzeile(k), "Fenster erweitert bis 15.11.", fixed = TRUE)
 })
 
 test_that("hingucker_fenster_text nennt sieben Tage ab heute", {

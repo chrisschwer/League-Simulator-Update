@@ -102,6 +102,36 @@ test_that("ohne league_data entsteht die Seite trotzdem, mit Leermeldung", {
   expect_match(html, '<time id="generated"', fixed = TRUE)
 })
 
+test_that("unter fuenf Spielen im Fenster erweitert die Seite bis zum Sonntag und sagt es", {
+  out <- withr::local_tempdir()
+  ld <- gsh_league_data(2L)
+  # Drei weitere Spiele in der Woche ab 9.11.; das fuenfte liegt am Donnerstag.
+  m <- ld$bundesliga$matches
+  extra <- m[rep(1L, 4L), ]
+  extra$fixture_id <- 11:14
+  extra$kickoff <- as.POSIXct(c("2026-11-10 18:00", "2026-11-11 18:00",
+                                "2026-11-12 18:00", "2026-11-16 18:00"), tz = "UTC")
+  extra$home_id <- c(5L, 7L, 9L, 11L)
+  extra$away_id <- c(6L, 8L, 10L, 12L)
+  extra$home_name <- paste("Team", extra$home_id)
+  extra$away_name <- paste("Team", extra$away_id)
+  ld$bundesliga$matches <- rbind(m, extra)
+
+  html <- gsh_zyklus(out, ld)
+
+  expect_equal(lengths(regmatches(html, gregexpr('<article class="hingucker-spiel">', html))), 5)
+  expect_match(html, "31.10. – 15.11.", fixed = TRUE)
+  expect_match(html, "weniger als fünf Spiele", fixed = TRUE)
+})
+
+test_that("mit fuenf Spielen im Fenster fehlt der Erweiterungshinweis", {
+  out <- withr::local_tempdir()
+
+  html <- gsh_zyklus(out, gsh_league_data(8L))
+
+  expect_false(grepl("weniger als fünf Spiele", html, fixed = TRUE))
+})
+
 test_that("die Navigation verlinkt Hingucker neben Methodik und markiert die aktuelle Seite", {
   out <- withr::local_tempdir()
 

@@ -24,6 +24,13 @@
 # Liga auf derselben Skala und wird nicht normiert. Begruendung und Vergleich
 # der Alternativen: ADR 0010.
 #
+# Zu wenige Spiele (Winterpause, Laenderspielpause): Liegen in den naechsten
+# sieben Tagen weniger als HINGUCKER_ANZAHL Spiele an, zaehlt die Auswahl
+# ligenuebergreifend die naechsten HINGUCKER_ANZAHL Spiele nach Anstoss und
+# erfasst ALLE Spiele bis zum Sonntag der Woche, in der das letzte davon
+# liegt. Aus diesem erweiterten Pool werden wie sonst die besten fuenf nach
+# Hingucker-Wert gezeigt.
+#
 # hingucker_logzeile() schreibt den besten Score und M je Liga ins Log.
 #
 # Diese Einheit rechnet nur. Das Markup steht in render_sections.R
@@ -50,6 +57,9 @@ if (!exists("STATUS_LIVE")) {
 # Kalendertage ab und inklusive heute (Berliner Zeit): heute bis heute + 6.
 HINGUCKER_TAGE <- 7L
 HINGUCKER_ANZAHL <- 5L
+# Obergrenze fuer die Erweiterung: ein Jahr voraus reicht ueber jede Pause
+# hinaus und haelt die Rechnung beschraenkt.
+HINGUCKER_HORIZONT_TAGE <- 366L
 # Laufend heisst: Anstoss hoechstens so viele Stunden her (Verlaengerung und
 # Elfmeterschiessen eingerechnet) und Status ohne SUSP/INT -- ein ausgesetztes
 # Spiel laeuft nicht.
@@ -235,24 +245,61 @@ hingucker_kandidaten <- function(views, data_env, league_data, now = Sys.time(),
 
   # Eine Liga mit kaputten Daten faellt allein aus; die uebrigen bleiben im
   # Rennen. Ein Fehler in der Auswahl soll keine ganze Seite kosten.
-  je_liga <- lapply(names(views), function(key) {
-    tryCatch(
-      .hg_liga_kandidaten(key, views[[key]], league_data[[key]], data_env, heute, letzter, now),
-      error = function(e) {
-        warning(sprintf("hingucker_kandidaten: Liga %s uebersprungen: %s",
-                        key, conditionMessage(e)), call. = FALSE)
-        NULL
-      }
-    )
-  })
+  sammeln <- function(bis) {
+    je_liga <- lapply(names(views), function(key) {
+      tryCatch(
+        .hg_liga_kandidaten(key, views[[key]], league_data[[key]], data_env, heute, bis, now),
+        error = function(e) {
+          warning(sprintf("hingucker_kandidaten: Liga %s uebersprungen: %s",
+                          key, conditionMessage(e)), call. = FALSE)
+          NULL
+        }
+      )
+    })
+    do.call(rbind, Filter(Negate(is.null), je_liga))
+  }
 
-  alle <- do.call(rbind, Filter(Negate(is.null), je_liga))
+  alle <- sammeln(letzter)
+  erweitert <- FALSE
+  if (is.null(alle) || nrow(alle) < HINGUCKER_ANZAHL) {
+    # Zu wenige Spiele im regulaeren Fenster: Pool bis zum Sonntag der Woche
+    # des HINGUCKER_ANZAHL-ten Spiels (nach Anstoss, ligenuebergreifend).
+    weit <- sammeln(heute + HINGUCKER_HORIZONT_TAGE)
+    if (!is.null(weit)) {
+      weit <- weit[order(as.numeric(weit$kickoff)), , drop = FALSE]
+      fuenftes <- weit[min(HINGUCKER_ANZAHL, nrow(weit)), ]
+      bis <- .hg_sonntag(.hg_berliner_tag(fuenftes$kickoff))
+      pool <- weit[.hg_im_pool(weit, bis), , drop = FALSE]
+      # Nur eine echte Erweiterung zaehlt: Gibt es ueberhaupt nicht mehr Spiele,
+      # bleibt es beim regulaeren Fenster.
+      if (is.null(alle) || nrow(pool) > nrow(alle)) {
+        alle <- pool
+        letzter <- bis
+        erweitert <- TRUE
+      }
+    }
+  }
   if (is.null(alle)) {
     return(NULL)
   }
+
   alle <- alle[order(-alle$score, as.numeric(alle$kickoff)), , drop = FALSE]
   rownames(alle) <- NULL
+  attr(alle, "fenster_ende") <- letzter
+  attr(alle, "erweitert") <- erweitert
   alle
+}
+
+# Der Sonntag der Kalenderwoche (Montag bis Sonntag), in die `tag` faellt; ein
+# Sonntag ist sein eigener Sonntag.
+.hg_sonntag <- function(tag) {
+  tag + (7L - as.integer(format(tag, "%u")))
+}
+
+# Zeilen im Pool bis `letzter`: Spiele bis zum Ende dieses Tages und laufende
+# Spiele (die tragen ihren Anstoss in der Vergangenheit).
+.hg_im_pool <- function(kandidaten, letzter) {
+  kandidaten$laeuft | .hg_berliner_tag(kandidaten$kickoff) <= letzter
 }
 
 # Die Kandidaten EINER Liga; NULL, wenn sie keine hat. Liest `matches` so, wie
@@ -326,12 +373,15 @@ hingucker_kandidaten <- function(views, data_env, league_data, now = Sys.time(),
 }
 
 # Der Untertitel nennt das Fenster: "31.10. – 6.11.".
-hingucker_fenster_text <- function(now = Sys.time(), tage = HINGUCKER_TAGE) {
+# `ende`: letzter Tag des Fensters, wenn er vom regulaeren abweicht (erweitertes
+# Fenster, siehe hingucker_kandidaten()).
+hingucker_fenster_text <- function(now = Sys.time(), tage = HINGUCKER_TAGE, ende = NULL) {
   heute <- .hg_berliner_tag(now)
+  letzter <- if (is.null(ende)) heute + tage - 1L else ende
   tag <- function(d) {
     paste0(as.integer(format(d, "%d")), ".", as.integer(format(d, "%m")), ".")
   }
-  paste0(tag(heute), " – ", tag(heute + tage - 1L))
+  paste0(tag(heute), " – ", tag(letzter))
 }
 
 # Eine Logzeile je Zyklus: Zahl der Spiele im Fenster, der beste Score je Liga
@@ -354,6 +404,10 @@ hingucker_logzeile <- function(kandidaten) {
                     paste0(names(median_je_liga), " ",
                            formatC(median_je_liga, digits = 2, format = "f"),
                            collapse = " | "))
+  }
+  if (isTRUE(attr(kandidaten, "erweitert"))) {
+    zeile <- paste0(zeile, "; Fenster erweitert bis ",
+                    format(attr(kandidaten, "fenster_ende"), "%d.%m."))
   }
   zeile
 }
