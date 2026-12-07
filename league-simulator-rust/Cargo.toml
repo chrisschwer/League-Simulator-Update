@@ -20,7 +20,7 @@ tower = "0.5"
 
 # Numerical computation
 statrs = "0.19"  # Statistical distributions
-approx = "0.5"   # Floating point comparisons
+approx = "0.7"   # Floating point comparisons
 
 # Logging
 tracing = "0.1"
