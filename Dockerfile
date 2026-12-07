@@ -14,7 +14,7 @@
 # URL-Form /cran/__linux__/<ubuntu-codename>/<datum>: rocker/r-ver:4.6.2 ist
 # Ubuntu 26.04 "resolute". Binaerpakete liefert P3M nur bei passendem
 # HTTPUserAgent; den setzt rocker in Rprofile.site, der Bau prueft das.
-ARG P3M_SNAPSHOT=2026-10-26
+ARG P3M_SNAPSHOT=2026-11-30
 
 # ---- Stage 1: Build Rust binary ----
 FROM rust:1.100-alpine AS rust-builder
