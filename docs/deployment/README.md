@@ -55,15 +55,17 @@ Docker's `HEALTHCHECK` polls the Rust server's `http://localhost:8080/health` in
 
 ## Image-Pflege
 
-Abhängigkeiten des Images kommen aus drei Quellen, und nur zwei davon pflegt Dependabot (`.github/dependabot.yml`, montags):
+Abhängigkeiten des Images kommen aus mehreren Quellen, und nicht alle davon pflegt Dependabot (`.github/dependabot.yml`, montags):
 
 | Quelle | Pflege |
 |---|---|
-| Cargo-Crates, GitHub Actions, `FROM`-Tags | Dependabot-PRs |
+| Cargo-Crates, GitHub Actions, npm (nur Tests), Basis-Images (`FROM`-Tag und Digest, auch Neubauten desselben Tags) | Dependabot-PRs, sieben Tage Wartezeit (außer Sicherheitsupdates) |
 | R-Pakete (`ARG P3M_SNAPSHOT` im `Dockerfile`, fester Snapshot des Posit Package Manager) | `.github/workflows/p3m-snapshot.yml` |
-| Neubauten desselben Basis-Tags (`rocker/r-ver:4.6.2` mit Sicherheitsupdates) und apt-Schichten (libcurl, openssl, libxml2) | ebenfalls über den Snapshot-PR, weil dessen CI ohne Cache baut |
+| apt-Schichten (libcurl, openssl, libxml2) | ebenfalls über den Snapshot-PR, weil dessen CI ohne Cache baut |
 
-**Ablauf des Snapshot-Workflows:** Am ersten Montag im Monat (05:17 UTC) setzt er den Snapshot auf das Datum von vor sieben Tagen, prüft, dass `https://p3m.dev/cran/__linux__/resolute/<datum>/src/contrib/PACKAGES` einen Index liefert, ersetzt das Datum in der ARG-Zeile und öffnet den PR `deps/p3m-snapshot-<datum>` mit den Labels `dependencies` und (falls vorhanden) `docker`. Ist schon ein solcher PR offen oder ist der Snapshot nicht älter, tut er nichts. Für Branches `deps/p3m-snapshot-*` baut die CI mit `no-cache` und `pull: true`, also Basis-Image, apt, R-Pakete und Rust komplett frisch.
+**Ablauf des Snapshot-Workflows:** Am ersten Montag im Monat (05:17 UTC) setzt er den Snapshot auf das Datum von vor sieben Tagen, prüft, dass `https://p3m.dev/cran/__linux__/resolute/<datum>/src/contrib/PACKAGES` einen Index liefert, ersetzt das Datum in der ARG-Zeile und öffnet den PR `deps/p3m-snapshot-<datum>` mit den Labels `dependencies` und (falls vorhanden) `docker`. Ist schon ein solcher PR offen oder ist der Snapshot nicht älter, tut er nichts. Für Branches `deps/p3m-snapshot-*` baut die CI mit `no-cache`, also apt, R-Pakete und Rust komplett frisch auf dem gepinnten Basis-Image.
+
+**Docker-Hub-Token:** Nur der Job `push-image` (Push auf `main`) meldet sich bei Docker Hub an und schreibt den Build-Cache. Der Testjob liest den öffentlichen Cache ohne Login, weil er fremden Code ausführt.
 
 **Manuell auslösen:** `gh workflow run p3m-snapshot.yml` (oder Actions → „P3M snapshot bump“ → Run workflow). Die Prüfung „erster Montag“ gilt nur für den Zeitplan.
 
