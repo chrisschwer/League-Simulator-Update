@@ -230,6 +230,9 @@ jobs:
     runs-on: ubuntu-26.04
     needs: [rust-quality, image-build-and-test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # DOCKERHUB_TOKEN liegt nur in diesem Environment, das auf den Branch main
+    # beschraenkt ist: Workflows auf anderen Branches koennen ihn nicht lesen.
+    environment: production
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7

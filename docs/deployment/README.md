@@ -65,7 +65,7 @@ Abhängigkeiten des Images kommen aus mehreren Quellen, und nicht alle davon pfl
 
 **Ablauf des Snapshot-Workflows:** Am ersten Montag im Monat (05:17 UTC) setzt er den Snapshot auf das Datum von vor sieben Tagen, prüft, dass `https://p3m.dev/cran/__linux__/resolute/<datum>/src/contrib/PACKAGES` einen Index liefert, ersetzt das Datum in der ARG-Zeile und öffnet den PR `deps/p3m-snapshot-<datum>` mit den Labels `dependencies` und (falls vorhanden) `docker`. Ist schon ein solcher PR offen oder ist der Snapshot nicht älter, tut er nichts. Für Branches `deps/p3m-snapshot-*` baut die CI mit `no-cache`, also apt, R-Pakete und Rust komplett frisch auf dem gepinnten Basis-Image.
 
-**Docker-Hub-Token:** Nur der Job `push-image` (Push auf `main`) meldet sich bei Docker Hub an und schreibt den Build-Cache. Der Testjob liest den öffentlichen Cache ohne Login, weil er fremden Code ausführt.
+**Docker-Hub-Token:** Nur der Job `push-image` (Push auf `main`) meldet sich bei Docker Hub an und schreibt den Build-Cache. Der Testjob liest den öffentlichen Cache ohne Login, weil er fremden Code ausführt. Der Token (`DOCKERHUB_TOKEN`, „Read & Write“, mit Ablaufdatum) liegt im GitHub-Environment `production`, das nur `main` nutzen darf — nicht als Repository-Secret anlegen. Schlägt `push-image` beim Login fehl, zuerst prüfen, ob der Token abgelaufen ist.
 
 **Manuell auslösen:** `gh workflow run p3m-snapshot.yml` (oder Actions → „P3M snapshot bump“ → Run workflow). Die Prüfung „erster Montag“ gilt nur für den Zeitplan.
 
