@@ -2,6 +2,6 @@
   "name": "league-simulator-update",
   "private": true,
   "devDependencies": {
-    "jsdom": "^30.1.1"
+    "jsdom": "^31.3.0"
   }
 }
