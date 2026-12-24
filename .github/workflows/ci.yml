@@ -8,8 +8,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
-  issues: write   # for report-failure (gh issue create / comment)
+  contents: read   # mehr nur je Job, siehe report-failure
 
 env:
   IMAGE_NAME: chrisschwer/league-simulator
@@ -29,6 +28,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30  # stable
@@ -63,6 +64,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Set up R
         uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2
@@ -100,47 +103,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
 
-      # Fork/Dependabot PRs get empty secrets from GitHub, so this step is
-      # skipped there by the env guard below — they build without registry
-      # login and can only READ the public build cache. Do not remove the guard.
-      - name: Log in to Docker Hub (read-only for cache)
-        if: ${{ env.DOCKERHUB_USERNAME != '' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-
+      # Bewusst KEIN Docker-Hub-Login in diesem Job: Er fuehrt Code aus PRs und
+      # Abhaengigkeiten aus (npm ci, testthat) und darf den Schreib-Token nicht
+      # sehen. Der Build-Cache ist oeffentlich lesbar; geschrieben wird er nur
+      # in push-image auf main, damit kein PR-Build ihn veraendern kann.
       - name: Compute image tag
         id: meta
         run: echo "tag=${{ env.IMAGE_NAME }}:ci-${{ github.sha }}" >> "$GITHUB_OUTPUT"
 
       - name: Build production image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
-        env:
-          # Compute cache-to dynamically: empty string disables export.
-          # Dependabot PRs and fork PRs don't get DOCKERHUB_TOKEN, so they
-          # can read the public cache but cannot write back.
-          CACHE_TO: ${{ secrets.DOCKERHUB_TOKEN != '' && format('type=registry,ref={0}:{1},mode=min', env.IMAGE_NAME, env.CACHE_TAG) || '' }}
         with:
           context: .
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tag }}
           # Snapshot-Bump-PRs (p3m-snapshot.yml, Branch deps/p3m-snapshot-*)
-          # bauen ohne Cache und mit frisch gezogenem Basis-Image: Dependabot
-          # meldet Neubauten von rocker/r-ver:4.6.2 nicht, und der Registry-
-          # Cache hielte sonst Rust-/apt-Schichten auf altem Stand. Normale
-          # PRs und main nutzen den Cache unveraendert.
+          # bauen ohne Cache: Der Registry-Cache hielte sonst apt-Schichten auf
+          # altem Stand. Das Basis-Image ist per Digest gepinnt, Neubauten
+          # desselben Tags meldet Dependabot. Normale PRs und main nutzen den
+          # Cache.
           pull: true
           no-cache: ${{ startsWith(github.head_ref || github.ref_name, 'deps/p3m-snapshot-') }}
           cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:${{ env.CACHE_TAG }}
-          cache-to: ${{ env.CACHE_TO }}
 
       # Die Client-JS-Tests (Stufe 4.6, #212) brauchen Node und jsdom. Die Suite
       # laeuft im Produktionsimage, und dort gibt es beides nicht -- Entscheidung
@@ -157,7 +148,7 @@ jobs:
           node-version: 24
 
       - name: Install jsdom
-        run: npm ci
+        run: npm ci --ignore-scripts   # Install-Skripte fremder Pakete nie ausfuehren
 
       - name: Run testthat inside the image
         run: |
@@ -242,6 +233,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
@@ -259,12 +252,11 @@ jobs:
       # The image is rebuilt here rather than promoted from image-build-and-test
       # because mode=min cache stores only final-stage layers — a cross-job promotion
       # would need full intermediate caching (mode=max) at higher registry storage cost.
-      # The Docker layer cache makes this rebuild cheap (~30s when nothing changed,
-      # ~2-3 min when only Rust source changed). Hobbyist project; conscious tradeoff.
-      - name: Build and push (cached from previous job)
+      # The registry cache comes from the previous main build (the test job does not
+      # write it), so changed layers are built again here. Base images are pinned by
+      # digest, so both jobs start from the same base. Conscious tradeoff.
+      - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
-        env:
-          CACHE_TO: ${{ secrets.DOCKERHUB_TOKEN != '' && format('type=registry,ref={0}:{1},mode=min', env.IMAGE_NAME, env.CACHE_TAG) || '' }}
         with:
           context: .
           file: Dockerfile
@@ -273,16 +265,21 @@ jobs:
             ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ steps.sha.outputs.short }}
           cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:${{ env.CACHE_TAG }}
-          cache-to: ${{ env.CACHE_TO }}
+          cache-to: type=registry,ref=${{ env.IMAGE_NAME }}:${{ env.CACHE_TAG }},mode=min
 
   report-failure:
     name: Open or update CI failure issue
     runs-on: ubuntu-26.04
     needs: [image-build-and-test, rust-quality]
     if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.image-build-and-test.result == 'failure' || needs.rust-quality.result == 'failure')
+    permissions:
+      contents: read
+      issues: write   # gh issue create / comment
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Download testthat summary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8

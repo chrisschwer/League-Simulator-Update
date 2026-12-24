@@ -17,7 +17,10 @@
 ARG P3M_SNAPSHOT=2026-11-30
 
 # ---- Stage 1: Build Rust binary ----
-FROM rust:1.100-alpine AS rust-builder
+# Basis-Images per Digest gepinnt: Ein umgebogener Tag aendert den Bau nicht,
+# und Test- und Push-Job der CI bauen auf demselben Stand. Tag und Digest hebt
+# Dependabot gemeinsam an (auch bei Neubauten desselben Tags).
+FROM rust:1.100-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS rust-builder
 
 RUN apk add --no-cache musl-dev
 
@@ -35,7 +38,7 @@ COPY league-simulator-rust/test_data/ ./test_data/
 RUN cargo build --release --locked && strip target/release/league-simulator-rust
 
 # ---- Stage 2: Build R library (binary packages from P3M) ----
-FROM rocker/r-ver:4.6.2 AS r-builder
+FROM rocker/r-ver:4.6.2@sha256:110cf95959f349835d9885b80772332a2bae4512c19afce99828d4a194ebe84c AS r-builder
 
 # Keine -dev-Bibliotheken und kein build-essential mehr: Aus P3M kommen
 # Binaerpakete, kompiliert wird nichts. Faellt ein Paket doch auf eine
@@ -59,7 +62,7 @@ RUN R --slave --no-restore -e " \
     if (!all(ok)) stop('Pakete nicht installierbar: ', paste(pkgs[!ok], collapse = ', '))"
 
 # ---- Stage 3: Runtime (no compilers, non-root) ----
-FROM rocker/r-ver:4.6.2
+FROM rocker/r-ver:4.6.2@sha256:110cf95959f349835d9885b80772332a2bae4512c19afce99828d4a194ebe84c
 
 # Derselbe P3M-Snapshot wie im Build-Stage, damit Nachinstallationen im Image
 # (Test-Pakete der CI, scripts/ci/testthat_ci.R) dieselben Binaerpakete ziehen.

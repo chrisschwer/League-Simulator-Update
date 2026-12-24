@@ -1,11 +1,11 @@
 # Hebt den Posit-Package-Manager-Snapshot (ARG P3M_SNAPSHOT im Dockerfile)
 # einmal im Monat an und oeffnet dafuer einen PR gegen main.
 #
-# Warum: Dependabot kennt weder R/CRAN noch dieses ARG und meldet beim
-# Basis-Image rocker/r-ver nur neue Tags, keine Neubauten desselben Tags. Der
-# Bump-PR zwingt die CI zu einem Bau ohne Cache (siehe ci.yml, no-cache fuer
-# Branches deps/p3m-snapshot-*), damit Basis-Image, apt-Schichten und
-# R-Pakete gemeinsam frisch gebaut und getestet werden.
+# Warum: Dependabot kennt weder R/CRAN noch dieses ARG. Der Bump-PR zwingt die
+# CI zu einem Bau ohne Cache (siehe ci.yml, no-cache fuer Branches
+# deps/p3m-snapshot-*), damit apt-Schichten und R-Pakete gemeinsam frisch gebaut
+# und getestet werden. Das Basis-Image ist per Digest gepinnt; dessen Neubauten
+# meldet Dependabot.
 # Doku: docs/deployment/README.md, Abschnitt "Image-Pflege".
 name: P3M snapshot bump
 
@@ -62,6 +62,7 @@ jobs:
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        # persist-credentials bleibt hier an: Der naechste Schritt pusht.
         with:
           ref: main
           token: ${{ secrets.P3M_BUMP_TOKEN || github.token }}
@@ -150,7 +151,7 @@ jobs:
           Geaenderte Dateien: ${FILES[*]}
 
           ## Verifikation
-          Die CI dieses PRs baut das Image **ohne Build-Cache** und mit frisch gezogenem Basis-Image (\`no-cache\` fuer Branches \`deps/p3m-snapshot-*\`, siehe \`ci.yml\`). Damit kommen neue R-Paketversionen, Sicherheitsupdates von \`rocker/r-ver:4.6.2\` und die apt-Schichten (libcurl, openssl, libxml2) gemeinsam durch Build und testthat.
+          Die CI dieses PRs baut das Image **ohne Build-Cache** (\`no-cache\` fuer Branches \`deps/p3m-snapshot-*\`, siehe \`ci.yml\`). Damit kommen neue R-Paketversionen und die apt-Schichten (libcurl, openssl, libxml2) gemeinsam durch Build und testthat. Neubauten der Basis-Images kommen als Dependabot-PR (Digest).
 
           ${CI_HINWEIS}
 
