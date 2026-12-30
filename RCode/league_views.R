@@ -324,6 +324,13 @@ league_views <- function() {
     }
   }
 
+  # Ligen mit Chancen-Seite (Saisonausgaenge im Verlauf). Die Regionalligen
+  # fehlen: Ihre Zonen haengen an 3. Liga, Aufstiegsspielen und Sperren.
+  for (key in c("bundesliga", "zweite_bundesliga", "dritte_liga",
+                "frauen_bundesliga", "zweite_frauen_bundesliga")) {
+    views[[key]]$chancen_slug <- sub("-verlauf$", "-chancen", views[[key]]$verlauf_slug)
+  }
+
   # Die Aufstiegsseite ist KEINE Liga: kein api-football-Wettbewerb, keine
   # Heatmap, kein Registry-Eintrag. Sie fasst die fuenf Staffeln zu der einen
   # Frage zusammen, die ueber ihre Grenzen hinweg gestellt wird -- wer steigt

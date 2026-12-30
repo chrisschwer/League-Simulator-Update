@@ -50,6 +50,7 @@ connect_rust_simulator <- function() {
 #' @param adj_goals Optional goals adjustments per team
 #' @param adj_goals_against Optional goals against adjustments per team
 #' @param adj_goal_diff Optional goal difference adjustments per team
+#' @param seed Optional integer; same seed and inputs give the same forecast
 #' @return List with probability_matrix, team_names, and performance metrics
 #' @export
 simulate_league_rust <- function(schedule, elo_values, team_names,
@@ -68,7 +69,8 @@ simulate_league_rust <- function(schedule, elo_values, team_names,
                                  eligibility_masks = NULL,
                                  tracked_teams = NULL,
                                  tracked_direct_places = NULL,
-                                 tracked_playoff_places = NULL) {
+                                 tracked_playoff_places = NULL,
+                                 seed = NULL) {
   # Convert schedule matrix to list format for JSON
   schedule_list <- lapply(seq_len(nrow(schedule)), function(i) {
     goals_home <- if (is.na(schedule[i, 3])) NULL else as.integer(schedule[i, 3])
@@ -154,6 +156,10 @@ simulate_league_rust <- function(schedule, elo_values, team_names,
       payload$tracked_playoff_places <- as.integer(tracked_playoff_places)
     }
   }
+
+  # Seed: gleiche Eingaben, gleiche Prognose (Chancen-Verlauf). Als Integer,
+  # weil Rust u64 liest und "2e+08" ablehnte. Ohne Seed fehlt das Feld.
+  if (!is.null(seed)) payload$seed <- as.integer(seed)
 
   # digits = NA: volle Praezision statt der vier Nachkommastellen, auf die
   # jsonlite sonst rundet. Bei tore_slope (0,0024058833) waeren das 0,245 %
@@ -245,6 +251,7 @@ simulate_league_rust <- function(schedule, elo_values, team_names,
 #' @param adjGoals vector containing an adjustment for the goals scored per team
 #' @param adjGoalsAgainst vector containing an adjustment for the goals scored against per team
 #' @param adjGoalDiff vector containing an adjustment for the goal difference per team
+#' @param seed optional integer; same seed and inputs give the same forecast
 #' @return Distribution matrix (teams x positions) with probabilities
 #' @export
 leagueSimulatorRust <- function(season, n = 10000,
@@ -258,7 +265,8 @@ leagueSimulatorRust <- function(season, n = 10000,
                                 groupOfTeam = NULL, relegationPlaces = NULL,
                                 eligibilityMasks = NULL,
                                 trackedTeams = NULL, trackedDirectPlaces = NULL,
-                                trackedPlayoffPlaces = NULL) {
+                                trackedPlayoffPlaces = NULL,
+                                seed = NULL) {
   # Caller (update_all_leagues_loop) has already asserted Rust availability.
   # Per-call connection checks were removed in issue #77 Phase 1; a Rust API
   # call failure surfaces via stop() in simulate_league_rust() below.
@@ -321,7 +329,8 @@ leagueSimulatorRust <- function(season, n = 10000,
     eligibility_masks = eligibilityMasks,
     tracked_teams = trackedTeams,
     tracked_direct_places = trackedDirectPlaces,
-    tracked_playoff_places = trackedPlayoffPlaces
+    tracked_playoff_places = trackedPlayoffPlaces,
+    seed = seed
   )
 
   end_time <- Sys.time()

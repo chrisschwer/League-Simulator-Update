@@ -27,6 +27,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `helper-fixtures.R` | Test-Saisons und API-Attrappen (`create_test_season`, ..., `mk_ergebnis`, `ewr_spiel`/`ewr_fixtures`/`ewr_teams`, `RL_IDS`/`RL_SLUGS`/`AUFSTIEGSSEITE_SLUG`/`RL_DIREKTAUFSTIEG`/`RL_AUFSTIEGSSPIELE`); seit Stufe 3.6 auch `RL_SCHLUESSEL`, Regionalliga-Aufstieg-Attrappen (`prognose_aus_meister`, `meister_nord`/`meister_bayern`, `sieg_nord_gegen_bayern`, `prognosen_2026`), Abstiegskopplung-Attrappen (`STAFFELN_ERWARTET`, `N_ITER`, `K_DRITTE_LIGA`, `zaehlung`, `zaehlung_nordost89`, `prognose_zeile`) und Loop-Attrappen (`n_ligen`, `n_sims_pro_runde`, `fake_fixtures`, `fake_transformed`) |
 | `helper-league-details.R` | `fd_row`, `make_details`, `make_test_teams` |
 | `helper-elo-verlauf.R` | seit #184: `verlauf_teams`, `verlauf_spiel`, `verlauf_entry` (league_entry ohne Rust), `verlauf_beispiel` (vier Vereine, drei Runden, Varianten für Nachhol-, gewertete, verschobene, abgesagte Spiele), `verlauf_site` (rendert die Site in ein Temp-Verzeichnis) |
+| `helper-hingucker.R` | `hg_gleichverteilt`, `hg_env_bundesliga`, `hg_views` (Prognose-Attrappen für Saisonausgänge und Hingucker) |
 | `helper-uhr.R` | `runden_uhr` (steuerbare Uhr für Loop-Tests) |
 | `helper-source.R` | seit Stufe 2: `source_module(...)`, lädt RCode-Einheiten in eine Umgebung; seit Stufe 3.6 `fn(env, name)` (holt eine Funktion daraus, klare Meldung, wenn sie fehlt) |
 | `helper-html.R` | seit Stufe 2: `read_html`, `make_data_env`; seit Stufe 3.6 `html_lesen` (wie `read_html`, aber mit `encoding = "UTF-8"`) |
@@ -46,6 +47,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 |---|---|---|
 | `test-api_service.R` | 3 | team-short-name |
 | `test-aufstiegsspiele.R` | 43 | aufstiegsspiele |
+| `test-chancen_verlauf.R` | 3 | — (neu 12/2026: Schlüssel und Seed eines Simulationslaufs) |
 | `test-checkAPILimits.R` | 11 (+1, Stufe 4.4a: `checkAPILimits meldet, ob die Planung aus einem Fallback kam`, aus `test-update_all_leagues_loop-gating.R`) | check-api-limits, frauen-ligen-aktivierung (1 Bl.) |
 | `test-csv_generation.R` | 23 | saisonwechsel-entwurf, saisonwechsel-format |
 | `test-elo_aggregation.R` | 12 | ein-elo-walk (12 Bl.) |
@@ -83,6 +85,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `test-rl_sperre.R` | 13 | dynamische Aufstiegssperre (#322): Verteilung der gesperrten Reserven, Mischung, gemeinsame Doppelsumme |
 | `test-rust_integration-masken.R` | 5 | eligibility-masks, verfolgte Teams (Server-Integration, ADR 0009, #322) |
 | `test-rust_integration.R` | 4 | home-advantage-single-source, league-registry (1 Bl.), tormodell-rust-durchreichung |
+| `test-saisonausgaenge.R` | 11 | hingucker (10 Bl., `liga_ausgaenge`), dazu ein neuer |
 | `test-scripts-preview_site.R` | 6 | frauen-ligen-live (1 Bl.), preview-site |
 | `test-scripts-season_transition.R` | 5 | season-transition-cleanup-wrapper, season-transition-csv-snapshot |
 | `test-scripts-testthat_ci.R` | 8 (+1, Stufe 4.6: `js_skips`) | — (neu in Stufe 4.1: `scripts/ci/testthat_ci.R`) |
@@ -100,6 +103,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `test-transform_data-erstvertretung.R` | 10 | pruefe_erstvertretung, Warnung in load_team_list, Zuordnung der echten TeamList (#322) |
 | `test-transform_data-kuerzel.R` | 23 | kuerzel-vertrag, teamlist-eindeutigkeit |
 | `test-update_all_leagues_loop.R` | 6 | n-ligen-entflechtung (4 Bl.), update-loop-league-data |
+| `test-update_all_leagues_loop-ausloeser.R` | 6 | — (neu 12/2026: was eine neue Prognose auslöst, Seed je Liga) |
 | `test-update_all_leagues_loop-gating.R` | 36 (−1, Stufe 4.4a: `checkAPILimits meldet, ob die Planung aus einem Fallback kam` nach `test-checkAPILimits.R`) | update-loop-gating |
 | `test-update_all_leagues_loop-rust.R` | 2 | rust-required |
 | `test-update_all_leagues_loop-sicherheitsnetz.R` | 4 | sicherheitsnetz-zeit |

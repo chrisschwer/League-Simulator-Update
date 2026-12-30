@@ -1,4 +1,6 @@
-use crate::{run_monte_carlo_simulation, Match, Season, SimulationParams};
+use crate::{
+    run_monte_carlo_simulation, run_monte_carlo_simulation_seeded, Match, Season, SimulationParams,
+};
 use axum::{http::StatusCode, response::IntoResponse, Json};
 use serde::{Deserialize, Serialize};
 
@@ -277,6 +279,11 @@ pub struct SimulateRequest {
     /// Team names (optional, for display)
     team_names: Option<Vec<String>>,
 
+    /// Optionaler Seed: gleicher Seed und gleiche Eingaben ergeben dieselbe
+    /// Prognose. Fehlt er, zieht jeder Lauf frischen Zufall.
+    #[serde(default)]
+    seed: Option<u64>,
+
     /// Number of Monte Carlo iterations (default: 10000)
     iterations: Option<usize>,
 
@@ -416,7 +423,10 @@ pub async fn simulate_league(
     });
 
     // Run simulation
-    let result = run_monte_carlo_simulation(&season, &params, team_names.clone());
+    let result = match payload.seed {
+        Some(seed) => run_monte_carlo_simulation_seeded(&season, &params, team_names.clone(), seed),
+        None => run_monte_carlo_simulation(&season, &params, team_names.clone()),
+    };
 
     let elapsed = start.elapsed();
 
@@ -772,6 +782,7 @@ mod tests {
             elo_values: vec![1500.0, 1500.0],
             team_names: None,
             iterations: None,
+            seed: None,
             mod_factor: None,
             home_advantage: None,
             tore_slope: None,

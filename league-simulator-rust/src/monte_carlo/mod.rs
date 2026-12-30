@@ -25,8 +25,8 @@ pub fn run_monte_carlo_simulation(
 ///
 /// Derives one sub-seed per iteration from `master_seed`, so two calls with
 /// the same `master_seed` and `params` produce identical probability matrices.
-/// Used by tests to verify the seed plumbing — production callers should use
-/// [`run_monte_carlo_simulation`] (non-deterministic, matches R/C++ behavior).
+/// `/simulate` uses it when the request carries a `seed` (leagues with an
+/// outcome history page); without one it calls [`run_monte_carlo_simulation`].
 ///
 /// Note: bit-exact equality across calls is *not* a stable contract under
 /// refactoring of how `simulate_season_in_place` consumes RNG values. The

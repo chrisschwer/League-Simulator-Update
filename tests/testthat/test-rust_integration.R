@@ -235,3 +235,43 @@ test_that("start_rust_server verweigert einen schon belegten Port", {
     expect_identical(Sys.getenv("PORT", unset = NA), NA_character_)
   })
 })
+
+# --- Seed: reproduzierbare Laeufe (Chancen-Verlauf) -------------------------
+
+test_that("simulate_league_rust sendet den Seed nur, wenn er gesetzt ist, und als Ganzzahl", {
+  env <- source_module("rust_integration")
+  roh <- NULL
+  stub(env$simulate_league_rust, "POST", function(url, body, ...) {
+    roh <<- as.character(body)
+    stop("abbruch nach payload-erfassung")
+  })
+  aufruf <- function(...) {
+    try(env$simulate_league_rust(
+      schedule = matrix(c(1, 2, NA, NA), nrow = 1),
+      elo_values = c(1500, 1500), team_names = c("AAA", "BBB"), ...
+    ), silent = TRUE)
+    roh
+  }
+
+  expect_false(grepl("seed", aufruf(), fixed = TRUE))
+  # Rust liest u64: 1e+08 oder 200000000.0 lehnte es ab.
+  expect_match(aufruf(seed = 200000000), "\"seed\":200000000[,}]")
+  expect_match(aufruf(seed = 0L), "\"seed\":0[,}]")
+})
+
+test_that("Integration: leagueSimulatorRust liefert bei gleichem Seed dieselbe Prognose", {
+  env <- skip_if_no_rust(source_module("rust_integration"))
+  spielplan <- data.frame(
+    TeamHeim = c("AAA", "BBB", "CCC", "BBB", "CCC", "AAA"),
+    TeamGast = c("BBB", "CCC", "AAA", "AAA", "BBB", "CCC"),
+    ToreHeim = NA_real_, ToreGast = NA_real_,
+    AAA = 1550, BBB = 1500, CCC = 1450
+  )
+
+  a <- env$leagueSimulatorRust(spielplan, n = 2000, numberTeams = 3, seed = 42L)
+  b <- env$leagueSimulatorRust(spielplan, n = 2000, numberTeams = 3, seed = 42L)
+  c <- env$leagueSimulatorRust(spielplan, n = 2000, numberTeams = 3, seed = 43L)
+
+  expect_identical(a, b)
+  expect_false(identical(a, c))
+})
