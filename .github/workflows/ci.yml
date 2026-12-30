@@ -77,11 +77,24 @@ jobs:
       # neue Default-Linter mit (3.2 -> 3.4: neun neue Befunde ohne eine
       # Codeaenderung). Anheben bewusst, zusammen mit dem Glaetten der
       # neuen Befunde (Issue #203).
+      # Paketquelle ist der P3M-Snapshot des Images, gelesen aus dem
+      # Dockerfile: ein Datum fuer beide, der Snapshot-Bump zieht mit.
+      # cloud.r-project.org lieferte den Runnern am 30.12.2026 in drei
+      # Laeufen 404 fuer wechselnde Abhaengigkeiten. Binaerpakete gibt P3M
+      # nur bei passendem HTTPUserAgent.
       - name: Install lintr
         run: |
-          install.packages('remotes', repos = 'https://cloud.r-project.org')
-          remotes::install_version('lintr', version = '3.4.0',
-                                   repos = 'https://cloud.r-project.org')
+          snapshot <- sub('^ARG P3M_SNAPSHOT=', '',
+                          grep('^ARG P3M_SNAPSHOT=', readLines('Dockerfile'), value = TRUE))
+          stopifnot(length(snapshot) == 1L, grepl('^[0-9]{4}-[0-9]{2}-[0-9]{2}$', snapshot))
+          options(
+            repos = c(CRAN = paste0('https://p3m.dev/cran/__linux__/resolute/', snapshot)),
+            HTTPUserAgent = sprintf('R/%s R (%s)', getRversion(),
+                                    paste(getRversion(), R.version$platform, R.version$arch, R.version$os))
+          )
+          install.packages('remotes')
+          remotes::install_version('lintr', version = '3.4.0')
+          stopifnot(packageVersion('lintr') == '3.4.0')
         shell: Rscript {0}
 
       # Scharf seit Issue #203: RCode/ ist lint-frei, eine neue Meldung ist
