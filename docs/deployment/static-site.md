@@ -122,6 +122,10 @@ fussball.example.org {
 }
 ```
 
+The stylesheet link carries a hash of the file (`assets/site.css?v=…`), so a
+deploy with new CSS reaches browsers at once despite the five-minute cache.
+`verlauf.js` and the fonts have no such hash.
+
 `hide .*` matters: the scheduler keeps its early-run marker `.fruehlauf` in the
 site volume, which must not be served publicly.
 

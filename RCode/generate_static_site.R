@@ -501,6 +501,13 @@ render_panel_table <- function(data_obj, panel, computed_obj = NULL,
   "})();\n</script>"
 )
 
+# Kurzer Hash des Dateiinhalts fuer den Link auf eine Asset-Datei. Browser
+# behalten assets/* fuenf Minuten; mit neuem Inhalt aendert sich die Adresse,
+# und nach einem Deploy trifft neues HTML nicht mehr auf altes CSS.
+.asset_version <- function(datei) {
+  substr(unname(tools::md5sum(file.path(.gss_dir, "site_assets", datei))), 1L, 8L)
+}
+
 .head_html <- function(title_suffix) {
   title <- paste0("30 Punkte · ", title_suffix)
   paste0(
@@ -512,7 +519,7 @@ render_panel_table <- function(data_obj, panel, computed_obj = NULL,
     "<meta property=\"og:title\" content=\"", htmltools::htmlEscape(title),
     "\">\n",
     "<link rel=\"icon\" href=\"assets/favicon.svg\" type=\"image/svg+xml\">\n",
-    "<link rel=\"stylesheet\" href=\"assets/site.css\">\n"
+    "<link rel=\"stylesheet\" href=\"assets/site.css?v=", .asset_version("site.css"), "\">\n"
   )
 }
 
