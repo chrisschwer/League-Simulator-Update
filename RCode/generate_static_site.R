@@ -33,6 +33,8 @@ source(file.path(.gss_dir, "render_sections.R"), local = TRUE)
 source(file.path(.gss_dir, "elo_verlauf.R"), local = TRUE)
 # Hingucker der Woche: Index und Auswahl der Spiele.
 source(file.path(.gss_dir, "hingucker.R"), local = TRUE)
+# Chancen-Seite: Saisonausgaenge im Verlauf.
+source(file.path(.gss_dir, "render_chancen.R"), local = TRUE)
 
 BLOG_URL <- "http://30punkte.wordpress.com"
 SITE_WORDMARK <- "30 Punkte"
@@ -548,7 +550,8 @@ render_league_page <- function(view, data_env, output_dir,
                                now = Sys.time(), mtime = now,
                                league_entry = NULL,
                                view_key = NULL,
-                               verlauf_slug = NULL) {
+                               verlauf_slug = NULL,
+                               chancen_slug = NULL) {
   .copy_assets(output_dir)
 
   result <- get(view$plot_source, envir = data_env)
@@ -609,6 +612,14 @@ render_league_page <- function(view, data_env, output_dir,
   verlauf_link <- if (!is.null(verlauf_slug)) {
     paste0("<p class=\"verlauf-link\"><a href=\"", verlauf_slug,
            ".html\">ELO-Verlauf der Saison ansehen →</a></p>\n")
+  } else {
+    ""
+  }
+
+  # Link zur Chancen-Seite, ebenfalls nach dem Dateibestand.
+  chancen_link <- if (!is.null(chancen_slug)) {
+    paste0("<p class=\"verlauf-link\"><a href=\"", chancen_slug,
+           ".html\">Saisonausgänge im Verlauf ansehen →</a></p>\n")
   } else {
     ""
   }
@@ -677,7 +688,7 @@ render_league_page <- function(view, data_env, output_dir,
     "<div class=\"panels\">\n",
     "<div class=\"scroll\">", top_html, "</div>\n",
     "<div class=\"scroll\">", bottom_html, "</div>\n",
-    "</div>\n", if (is.null(league_entry)) verlauf_link else "", "</section>\n",
+    "</div>\n", chancen_link, if (is.null(league_entry)) verlauf_link else "", "</section>\n",
     tabelle_html,
     rueckblick_html,
     live_html,
@@ -758,6 +769,9 @@ render_league_page <- function(view, data_env, output_dir,
   if (grepl("<script type=\"application/json\" id=\"verlauf-daten\">", html, fixed = TRUE)) {
     return("verlauf")
   }
+  if (grepl("<script type=\"application/json\" id=\"chancen-daten\">", html, fixed = TRUE)) {
+    return("chancen")
+  }
   if (grepl("<section id=\"prognose\">", html, fixed = TRUE)) {
     return("liga")
   }
@@ -773,7 +787,7 @@ render_league_page <- function(view, data_env, output_dir,
   views <- league_views()
   bekannt <- paste0(c(
     vapply(views, function(v) v$slug, character(1)),
-    unlist(lapply(views, function(v) v$verlauf_slug)),
+    unlist(lapply(views, function(v) c(v$verlauf_slug, v$chancen_slug))),
     "methodik", .HINGUCKER_SLUG, "index"
   ), ".html")
   kandidaten <- setdiff(list.files(output_dir, pattern = .SEITENNAME_MUSTER), bekannt)
@@ -794,12 +808,12 @@ render_league_page <- function(view, data_env, output_dir,
 # Navigationsziele aus dem Dateibestand: Liga-Slug -> verlauf_slug fuer jede
 # Liga der Registry, deren Verlaufsseite im Ausgabeverzeichnis liegt -- auch
 # fuer Ligen, die in diesem Zyklus keine Ergebnisse hatten.
-.verlauf_ziele_aus_bestand <- function(output_dir) {
+.verlauf_ziele_aus_bestand <- function(output_dir, feld = "verlauf_slug") {
   views <- Filter(function(v) {
-    !is.null(v$verlauf_slug) &&
-      file.exists(file.path(output_dir, paste0(v$verlauf_slug, ".html")))
+    !is.null(v[[feld]]) &&
+      file.exists(file.path(output_dir, paste0(v[[feld]], ".html")))
   }, league_views())
-  ziele <- vapply(views, function(v) v$verlauf_slug, character(1))
+  ziele <- vapply(views, function(v) v[[feld]], character(1))
   names(ziele) <- vapply(views, function(v) v$slug, character(1))
   ziele
 }
@@ -1355,12 +1369,45 @@ render_verlauf_page <- function(view, daten, output_dir, now = Sys.time(),
   daten
 }
 
+# Schreibt die Chancen-Seiten der Ligen in `chancen` (benannte Liste aus
+# chancen_daten()). Eigene Funktion, weil der Loop nach dem Nachrechnen nur
+# diese Seiten neu schreibt. Scheitert eine, bleibt ihre alte Datei stehen;
+# Navigation und Links folgen wie beim ELO-Verlauf dem Dateibestand (#289).
+chancen_seiten_schreiben <- function(chancen, output_dir, now = Sys.time(), waittime = NULL) {
+  alter_takt <- .aktueller_takt
+  .aktueller_takt <<- waittime # nolint: assignment_linter. Modulvariable, s. o.
+  on.exit(.aktueller_takt <<- alter_takt, add = TRUE) # nolint: assignment_linter.
+
+  views <- Filter(function(v) !is.null(v$chancen_slug), unclass(league_views()))
+  keys <- intersect(names(views), names(Filter(Negate(is.null), chancen)))
+  pfade <- vapply(keys, function(key) {
+    message(sprintf("generate_static_site: rendering %s", views[[key]]$chancen_slug))
+    tryCatch(
+      render_chancen_page(views[[key]], chancen[[key]], output_dir, now = now, mtime = now),
+      error = function(e) {
+        warning(sprintf("generate_static_site: Chancen-Seite %s nicht geschrieben: %s",
+                        key, conditionMessage(e)), call. = FALSE)
+        NA_character_
+      }
+    )
+  }, character(1))
+  # Die Ziele stehen erst nach dem Schreiben fest -- auch fuer behaltene Seiten.
+  ziele <- .verlauf_ziele_aus_bestand(output_dir, "chancen_slug")
+  for (v in views) {
+    if (v$slug %in% names(ziele)) {
+      .navigation_auffrischen(file.path(output_dir, paste0(v$chancen_slug, ".html")), v$slug, ziele)
+    }
+  }
+  unname(pfade[!is.na(pfade)])
+}
+
 generate_static_site <- function(ergebnisse = NULL,
                                  output_dir = Sys.getenv("STATIC_SITE_DIR",
                                                          "ShinyApp/public"),
                                  now = Sys.time(),
                                  league_data = NULL,
-                                 waittime = NULL) {
+                                 waittime = NULL,
+                                 chancen = NULL) {
   # Der aktuelle Update-Takt fuer den Seitenfuss (Issue #224). NULL = keine
   # Angabe = Fuss unveraendert, damit scripts/preview_site.R nichts davon
   # merkt. Gesetzt wird eine modulweite Variable, weil der Fussbauer tief in
@@ -1492,6 +1539,10 @@ generate_static_site <- function(ergebnisse = NULL,
     }
   }
 
+  chancen_paths <- chancen_seiten_schreiben(chancen[intersect(names(chancen), names(views))],
+                                            output_dir, now = now, waittime = waittime)
+  chancen_ziele <- .verlauf_ziele_aus_bestand(output_dir, "chancen_slug")
+
   # Wie bei den Verlaufsseiten: Scheitert eine Ligaseite (etwa an einem
   # kaputten Datensatz des Anbieters), entstehen die uebrigen Seiten
   # trotzdem, und die Datei aus dem letzten guten Zyklus bleibt stehen. Ohne
@@ -1503,7 +1554,8 @@ generate_static_site <- function(ergebnisse = NULL,
     tryCatch(
       render_league_page(view, data_env, output_dir, now = now, mtime = now,
                          league_entry = league_data[[key]], view_key = key,
-                         verlauf_slug = if (view$slug %in% names(verlauf_ziele)) view$verlauf_slug else NULL),
+                         verlauf_slug = if (view$slug %in% names(verlauf_ziele)) view$verlauf_slug else NULL,
+                         chancen_slug = if (view$slug %in% names(chancen_ziele)) view$chancen_slug else NULL),
       error = function(e) {
         warning(sprintf("generate_static_site: Ligaseite %s nicht geschrieben: %s",
                         key, conditionMessage(e)), call. = FALSE)
@@ -1554,7 +1606,7 @@ generate_static_site <- function(ergebnisse = NULL,
   message("generate_static_site: rendering methodik")
   methodik_path <- .render_methodik_page(output_dir, now = now, mtime = now)
 
-  paths <- c(unname(league_paths), unname(verlauf_paths), aufstiegs_path,
+  paths <- c(unname(league_paths), unname(verlauf_paths), chancen_paths, aufstiegs_path,
              hingucker_path, methodik_path)
 
   message(sprintf("generate_static_site: wrote %d pages to %s",

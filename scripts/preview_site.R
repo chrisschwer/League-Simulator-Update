@@ -5,13 +5,15 @@
 # the path to the resulting index.html. No server, no browser autostart --
 # open the printed path in a browser yourself.
 #
-# Usage: Rscript scripts/preview_site.R [ergebnis.Rds] [output_dir] [league_data.rds]
+# Usage: Rscript scripts/preview_site.R [ergebnis.Rds] [output_dir] [league_data.rds] [chancen.rds]
 #   ergebnis.Rds  Pfad zu einem save()-Image mit den Ergebnisobjekten
 #                 (default: ShinyApp/data/Ergebnis.Rds)
 #   output_dir    Zielverzeichnis (default: ein frisches tempdir())
 #   league_data.rds  optional: benannte Liste von league_entries wie im
 #                 Betrieb (z. B. aus scripts/verlauf_fixture.R). Mit ihr
 #                 entstehen Ligatabellen und ELO-Verlaufsseiten (#184).
+#   chancen.rds   optional: Daten der Chancen-Seiten (aus
+#                 scripts/chancen_fixture.R).
 #
 # ALLE Objekte der Datei werden durchgereicht, nicht nur die vier alten:
 # Seit Phase 5 gibt es zehn Ligen, und die Regionalliga-Seiten haengen
@@ -106,8 +108,16 @@ if (!is.null(league_data_path)) {
   league_data <- readRDS(league_data_path)
 }
 
+chancen <- NULL
+if (length(args) >= 4) {
+  if (!file.exists(args[[4]])) {
+    stop(sprintf("preview_site: chancen-Datei nicht gefunden: %s", args[[4]]))
+  }
+  chancen <- readRDS(args[[4]])
+}
+
 generate_static_site(ergebnisse = ergebnisse, output_dir = output_dir,
-                     league_data = league_data)
+                     league_data = league_data, chancen = chancen)
 
 # The Bundesliga view has slug "index" (see RCode/league_views.R), so it
 # renders to output_dir/index.html -- the landing page for the preview.

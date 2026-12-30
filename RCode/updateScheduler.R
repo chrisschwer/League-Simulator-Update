@@ -246,6 +246,10 @@ starte_loop <- function(...) {
                           TeamList_file = team_list_file, ...)
 }
 
+# Der Kaltstart des Chancen-Verlaufs faellt in den Frueh-Lauf: Nachts wartet
+# niemand, und der Tageslauf desselben Prozesses nutzt die Punkte weiter.
+FRUEHLAUF_CHANCEN_BUDGET_S <- 300
+
 # Der Frueh-Lauf als Ganzes: planen, warten, Marker setzen, Kontingent
 # pruefen, EINEN Zyklus fahren. Fehler (R-Fehler) kosten den Tag nicht.
 # Alles Aeussere injizierbar, damit die Abfolge testbar ist.
@@ -276,7 +280,8 @@ fuehre_fruehlauf_aus <- function(jetzt = Sys.time(), schlafen = Sys.sleep,
   }
 
   tryCatch(
-    lauf(duration = 0, loops = 1, initial_wait = 0),
+    lauf(duration = 0, loops = 1, initial_wait = 0,
+         chancen_budget_s = FRUEHLAUF_CHANCEN_BUDGET_S),
     error = function(e) {
       message(sprintf("ERROR im Frueh-Lauf (weiter mit dem regulaeren Tag): %s",
                       conditionMessage(e)))

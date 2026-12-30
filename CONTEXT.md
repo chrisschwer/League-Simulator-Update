@@ -36,6 +36,8 @@ Berechnet nach jedem Spiel Wahrscheinlichkeiten für die Endplatzierung in zehn 
 **Stammregion**: Die Staffel, der ein Verein dauerhaft zugeordnet ist (Spalte `Region` der **TeamList**). Über sieben Saisons hat kein Verein sie gewechselt. Sie ersetzt die ursprünglich geplante handkuratierte Vereins→Staffel-Karte; die Übersetzung in den Staffel-Index der Engine steht in `RCode/staffel_zuordnung.R`, eine unbekannte Region bricht dort ab. _Avoid_: Vereins→Staffel-Karte, club_staffel_map
 **League** (Spalte der **TeamList**): Die **zuletzt bekannte** Ligazugehörigkeit eines Teams — **nicht** „spielt dort in dieser Saison“. Die Spalte wird beim Auf- und Abstieg fortgeschrieben, aber Zeilen ausgeschiedener Teams behalten ihren alten Wert: Die fünf Regionalligen führen 29 bis 33 Einträge bei einer Sollstärke von 18 bis 19. Wer aus ihr ableitet, wer wo spielt, liegt falsch; maßgeblich ist der Spielplan. Geschrieben wird sie vom **Saisonwechsel** aus der API (`/v3/teams?league=<id>&season=<Jahr>`, je aktiver Liga einzeln) — Auf- und Abstiege stehen also in der Antwort und müssen nicht von Hand nachgetragen werden. _Avoid_: „die Liga eines Teams“ (mehrdeutig)
 
+**Stichtag**: Ein Berliner Kalendertag, an dem in der Hauptrunde einer Liga mindestens ein Ergebnis feststeht. Der Verlauf der **Saisonausgänge** zeigt je Stichtag die Prognose des heutigen Modells zum Ergebnisstand am Abend dieses Tages, davor einen Startpunkt ohne Ergebnis. Eine Wertung zählt am Tag des ursprünglichen Anstoßes.
+
 **aktiv** (von einem Team): Nimmt 2026/27 tatsächlich am Spielbetrieb einer der zehn Ligen teil — 175 der 247 Datenzeilen der **TeamList**. Die übrigen sind historische Einträge, die bewusst stehen bleiben: Taucht ein Verein wieder auf, ist sein Kürzel noch da. Nicht zu verwechseln mit `active` der **Liga-Registry**, das dasselbe für eine **Liga** sagt. _Avoid_: „in der TeamList vorhanden“ als Synonym
 
 **Liga-Registry**: Die eine Datenquelle für alles, was eine Liga ausmacht — API-ID, **Wechselgemeinschaft**, Slug, Navigation, Teamzahl-Spanne, Auf- und Abstiegsplätze (`RCode/league_registry.R`, [ADR 0005](docs/adr/0005-liga-konfiguration-als-daten.md)). Vorher standen die Liga-IDs als Literale an rund 60 Stellen. _Avoid_: Liga-Konfiguration, Liga-Liste
@@ -49,7 +51,7 @@ Berechnet nach jedem Spiel Wahrscheinlichkeiten für die Endplatzierung in zehn 
 ## Relationships
 
 - Eine **Prognose** entsteht aus Spielergebnissen + **TeamList** per Simulation.
-- Der **Scheduler** erzeugt aus den **Ergebnissen** genau eine **Statische Seite** (Oktober 2026: dreiundzwanzig Unterseiten).
+- Der **Scheduler** erzeugt aus den **Ergebnissen** genau eine **Statische Seite** (Dezember 2026: achtundzwanzig Unterseiten).
 - **Ergebnis3_Aufstieg** speist nur die Aufstiegstabelle der 3. Liga; Heatmap und Abstiegstabelle kommen aus **Ergebnis3**.
 - **Ligatabelle**, **Rückblick**, **Ausblick** und **Score-Matrix** entstehen deterministisch zur Renderzeit aus TeamList + Spielergebnissen ([ADR 0002](docs/adr/0002-spieldetails-deterministisch-zur-renderzeit.md)); nur die **Prognose** braucht die Monte-Carlo-Simulation.
 - Die **Abstiegskopplung** verbindet die 3. Liga mit den fünf **Staffeln**; sie ist die einzige Stelle, an der die Prognose einer Liga in die einer anderen eingeht.
