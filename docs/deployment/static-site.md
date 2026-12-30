@@ -2,8 +2,9 @@
 
 After each simulation cycle the scheduler renders twelve prognosis pages (one per
 active league, plus the Regionalliga promotion page, Hingucker der Woche and Methodik) and, for each
-league with league data, one ELO-Verlauf page (`<slug>-verlauf.html`, #184) —
-23 pages in total — into
+league with league data, one ELO-Verlauf page (`<slug>-verlauf.html`, #184), plus five Chancen
+pages (`<slug>-chancen.html`: three men's and two women's leagues) —
+28 pages in total — into
 `STATIC_SITE_DIR` (default `ShinyApp/public`, `/app/ShinyApp/public` in the
 container). A plain web server serves that directory — there is no Shiny
 runtime, no `rsconnect`, and no deployment credentials.
@@ -22,6 +23,7 @@ ShinyApp/public/
 ├── hingucker.html      # Hingucker der Woche: the five most interesting games of the next seven days (fewer than five: the next five games, plus everything up to that week's Sunday)
 ├── methodik.html       # Methodik, content from RCode/site_assets/methodik_content.html
 ├── <league>-verlauf.html  # ELO-Verlauf per league (#184); written when league data is present, kept otherwise (#289)
+├── <league>-chancen.html  # season outcomes over time (Bundesliga: bundesliga-chancen.html), with embedded #chancen-daten JSON
 └── assets/
     ├── site.css
     ├── verlauf.js      # draws the ELO-Verlauf chart in the browser (#184)
@@ -151,7 +153,7 @@ docker compose logs -f scheduler
 
 ```bash
 docker compose ps                                   # fussball-scheduler healthy
-docker run --rm -v fussball-site:/v alpine ls -la /v  # 23 HTML + assets/, owner 1001
+docker run --rm -v fussball-site:/v alpine ls -la /v  # 28 HTML + assets/, owner 1001
 curl -sI https://fussball.example.org/              # 200, Cache-Control: no-cache
 curl -s  https://fussball.example.org/ | grep -c Saisonprognose
 ```
@@ -194,3 +196,21 @@ Rscript scripts/preview_site.R
 By default it reads `ShinyApp/data/Ergebnis.Rds` and renders into a fresh
 `tempdir()`; pass an alternate `Ergebnis.Rds` path and/or output directory as
 arguments.
+
+## Chancen pages: how the history fills up
+
+The history is not stored. The scheduler recomputes one simulation per matchday
+date and league and keeps the points in memory, so after the nightly restart it
+starts empty. The 00:30 early run gets up to 300 seconds to refill it, every
+later round (idle ones included) up to 20 seconds, newest dates first. Until
+then a sparkline has gaps and the JSON holds `null`. Each round that computed
+something logs one line:
+
+```
+Chancen-Verlauf: 40 Punkte gerechnet, 0 fehlen noch (3.1 s)
+```
+
+If the count of missing points does not fall over several rounds, look for
+`Chancen-Verlauf` errors just above it. Design:
+[spec](../superpowers/specs/2026-12-30-chancen-verlauf-design.md) and
+[ADR 0002](../adr/0002-spieldetails-deterministisch-zur-renderzeit.md).

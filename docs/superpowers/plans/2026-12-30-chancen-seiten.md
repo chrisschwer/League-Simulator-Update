@@ -37,7 +37,7 @@ Tests: `test-chancen_verlauf-stichtage.R`, `-rechnung.R`, `-daten.R`.
 | `chancen_nachrechnen(budget_s = 20, speicher, jetzt = Sys.time)` | Schlüssel der Ligen mit neuen Punkten, unsichtbar |
 | `chancen_daten(key, league_entry, stand, speicher)` | Daten der Seite oder `NULL` |
 
-- [ ] Umsetzen, bis die drei Dateien grün sind; Lint; Commit.
+- [x] Umsetzen, bis die drei Dateien grün sind; Lint; Commit.
 
 ## Task 2: Seite (`RCode/render_chancen.R`, `site.css`)
 
@@ -45,7 +45,7 @@ Test: `test-render_chancen.R`. `render_chancen_page(view, daten, output_dir, now
 mtime, chancen_ziele)`, geladen von `generate_static_site.R`. Klassen
 `chancen-verein`, `spark-linie`, `spark-ende`, `zwert`, `zdelta`, `zspanne`.
 
-- [ ] Umsetzen, Test grün, Commit.
+- [x] Umsetzen, Test grün, Commit.
 
 ## Task 3: Generator
 
@@ -53,30 +53,30 @@ Test: `test-generate_static_site-chancen.R`. Argument `chancen` für
 `generate_static_site()`; `chancen_seiten_schreiben(chancen, output_dir, now,
 waittime)`; Seitenart `"chancen"`; `.verlauf_ziele_aus_bestand(output_dir, feld)`.
 
-- [ ] Umsetzen, dazu alle `generate_static_site`-Tests grün, Commit.
+- [x] Umsetzen, dazu alle `generate_static_site`-Tests grün, Commit.
 
 ## Task 4: Loop und Frühlauf
 
 Tests: `test-update_all_leagues_loop-chancen.R`, `test-updateScheduler.R`.
 Argument `chancen_budget_s = 20`; im Frühlauf 300.
 
-- [ ] Umsetzen, dazu alle Loop-Tests grün, Commit.
+- [x] Umsetzen, dazu alle Loop-Tests grün, Commit.
 
 ## Task 5: Vorschau
 
 Tests: `test-scripts-chancen_fixture.R`, `test-scripts-preview_site.R`.
 `scripts/chancen_fixture.R <chancen.rds>`, viertes Argument für `preview_site.R`.
 
-- [ ] Umsetzen, Commit.
+- [x] Umsetzen, Commit.
 
 ## Task 6: Doku und Abnahme
 
-- [ ] Nachtrag in ADR 0002; Seitenzahl 23 → 28 in `CLAUDE.md`, `overview.md`,
+- [x] Nachtrag in ADR 0002; Seitenzahl 23 → 28 in `CLAUDE.md`, `overview.md`,
   `static-site.md`, `CONTEXT.md`; Begriff „Stichtag“ in `CONTEXT.md`.
-- [ ] Volle Suite mit Rust-Server, `cargo test`, Lint.
-- [ ] Kaltstart mit vollem Spielplan messen.
-- [ ] Sichtprüfung 1280 und 390 px, hell und dunkel, ohne JavaScript; Abnahme
-  durch Christoph.
+- [x] Volle Suite mit Rust-Server, `cargo test`, Lint.
+- [x] Kaltstart mit vollem Spielplan messen.
+- [x] Sichtprüfung 1280 und 390 px, hell und dunkel, ohne JavaScript.
+- [ ] Abnahme der Gestaltung durch Christoph.
 
 ## Review Focus
 

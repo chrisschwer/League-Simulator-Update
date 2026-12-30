@@ -25,6 +25,10 @@ Rscript scripts/preview_site.R
 # Preview including ELO-Verlauf pages (needs the Rust server for the fixture)
 # Rscript scripts/verlauf_fixture.R /tmp/ld.rds
 # Rscript scripts/preview_site.R ShinyApp/data/Ergebnis.Rds /tmp/site /tmp/ld.rds
+
+# Chancen pages too (synthetic data, also needs the Rust server)
+# Rscript scripts/chancen_fixture.R /tmp/ch.rds
+# Rscript scripts/preview_site.R ShinyApp/data/Ergebnis.Rds /tmp/site /tmp/ld.rds /tmp/ch.rds
 ```
 
 ```bash
@@ -42,7 +46,7 @@ Four main components:
 1. **Simulation Engine** - Rust-based Monte Carlo simulations with ELO ratings (REST seam at `localhost:8080`)
 2. **Scheduler** - Automated updates at match times (Berlin timezone)
 3. **Season Transition** - Handles promotions/relegations between seasons
-4. **Static Site** - self-contained HTML pages rendered by the scheduler into `STATIC_SITE_DIR`, served by Caddy at fussball.csdatascience.de: ten league views, the Regionalliga promotion page, Hingucker der Woche (`hingucker.html`: the five most interesting games of the next seven days across all leagues), Methodik, and one ELO-Verlauf page per league (`<slug>-verlauf.html`, Bundesliga: `bundesliga-verlauf.html`) — 23 pages in total. Heatmaps are inline HTML; the ELO-Verlauf chart is drawn client-side by `assets/verlauf.js` (#184). `scripts/preview_site.R` renders a local preview from a saved fixture
+4. **Static Site** - self-contained HTML pages rendered by the scheduler into `STATIC_SITE_DIR`, served by Caddy at fussball.csdatascience.de: ten league views, the Regionalliga promotion page, Hingucker der Woche (`hingucker.html`: the five most interesting games of the next seven days across all leagues), Methodik, and one ELO-Verlauf page per league (`<slug>-verlauf.html`, Bundesliga: `bundesliga-verlauf.html`), and five Chancen pages (`<slug>-chancen.html`, Bundesliga: `bundesliga-chancen.html`: season outcomes over time per club as inline SVG sparklines, plus the embedded `#chancen-daten` JSON a phone widget reads) — 28 pages in total. Heatmaps are inline HTML; the ELO-Verlauf chart is drawn client-side by `assets/verlauf.js` (#184). `scripts/preview_site.R` renders a local preview from a saved fixture
 
 For detailed architecture, see @docs/architecture/overview.md
 

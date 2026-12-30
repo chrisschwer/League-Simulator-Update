@@ -50,3 +50,15 @@ Ein Wachhund-Test (`tests/testthat/test-waechter-quelltext.R`) hält die Abwesen
 Funktionen fest. Das ist kein Misstrauen gegen künftige Autoren, sondern folgt aus der
 Natur des Fehlers: Zwei ELO-Implementierungen widersprechen sich nur in den Zahlen, nie im
 Typ — ihr Auseinanderlaufen fällt im Betrieb nicht auf.
+
+## Nachtrag (30. Dezember 2026): Prognose-Verläufe sind doch rekonstruierbar
+
+Oben steht, Prognose-Verläufe seien nicht rekonstruierbar, weil Monte-Carlo-Ergebnisse nicht deterministisch aus den Eingaben folgen. Das gilt nur ohne festen Seed. `/simulate` nimmt jetzt optional einen Seed an, und R leitet ihn aus einem Hash aller Eingaben des Laufs ab (Spielplan, Start-ELO, Tormodell, Masken, Iterationen). Gleicher Stand ergibt damit gleiche Zahlen. Die Chancen-Seiten rechnen die Prognose zu jedem Stichtag nach, statt sie aufzuzeichnen. Die Entscheidung gegen eine Persistenzschicht bleibt also bestehen: Die Punkte liegen nur im Speicher des Scheduler-Prozesses und entstehen nach jedem Neustart mit denselben Werten neu.
+
+Der Verlauf zeigt, was das **heutige** Modell zum damaligen Ergebnisstand sagt, nicht die Zahl, die damals auf der Seite stand.
+
+Bewusst in Kauf genommen:
+
+- Eine Verlegung, die die Reihenfolge der Spiele ändert, ändert den Seed. Die Punkte dieser Liga werden dann neu gerechnet und verschieben sich im Rahmen der Monte-Carlo-Streuung (meist unter einem, selten bis etwa zwei Prozentpunkte).
+- Eine Wertung erscheint am Tag des ursprünglichen Anstoßes, nicht am Tag der Entscheidung. Wird ein noch nicht angesetztes Spiel vorab gewertet, liegt dieser Stichtag in der Zukunft.
+- Solange nach einem Neustart Punkte fehlen, hat die Linie Lücken; es wird nichts interpoliert.
