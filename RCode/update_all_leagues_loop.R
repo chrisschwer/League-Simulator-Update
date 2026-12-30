@@ -42,7 +42,8 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
                                     full_fetch_mindestens_alle = 3600,
                                     normaltakt = 120,
                                     plan_reduziert = FALSE,
-                                    jetzt = Sys.time) {
+                                    jetzt = Sys.time,
+                                    chancen_budget_s = 20) {
   # ZWEI Taktwerte, und der Unterschied ist der Kern von Issue #224.
   #
   # `konservativer_takt` ist der aus dem Tagesplan abgeleitete: Dauer auf
@@ -111,6 +112,20 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
   prev_live_ids <- NULL # NULL = unknown (no live poll yet)
   pending_finished_ids <- integer(0)
   letzter_vollabruf <- NULL # Zeitpunkt des letzten ERFOLGREICHEN Vollabrufs
+
+  # Chancen-Verlauf: die Ligen mit Hauptlauf in DIESEM Aufruf (der Speicher
+  # selbst ueberlebt den Aufruf) und der Stand der letzten Seitenerzeugung.
+  chancen_keys <- character(0)
+  letzte_seite <- NULL
+  chancen_sammeln <- function(keys, league_data, stand) {
+    daten <- lapply(stats::setNames(keys, keys), function(key) {
+      tryCatch(chancen_daten(key, league_data[[key]], stand), error = function(e) {
+        message(sprintf("Chancen-Verlauf: %s uebersprungen: %s", key, conditionMessage(e)))
+        NULL
+      })
+    })
+    Filter(Negate(is.null), daten)
+  }
 
   # Signature of the render-relevant fixture fields behind the last
   # generated site; any change re-renders even without a new simulation.
@@ -748,6 +763,19 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
           }
           beendet[[key]] <- beendet_new[[key]]
 
+          # Grundlage des Chancen-Verlaufs ist genau dieser Lauf. Scheitert das
+          # Festhalten, fehlt nur die Chancen-Seite, nicht die Prognose.
+          if (!is.null(seed)) {
+            tryCatch(
+              chancen_hauptlauf_merken(key, fixtures[[key]], TeamList, ergebnisse[[key]], n),
+              error = function(e) {
+                message(sprintf("Loop %d: Chancen-Verlauf %s uebersprungen: %s",
+                                i, key, conditionMessage(e)))
+              }
+            )
+            chancen_keys <- union(chancen_keys, key)
+          }
+
           # Die Zaehlung ueberlebt den Loop (s. oben) -- aber nur, wenn die
           # 3. Liga sie diesmal wirklich geliefert hat. Ein NULL hier wuerde
           # sonst eine gueltige Zaehlung aus einem frueheren Lauf loeschen.
@@ -1087,10 +1115,13 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
         # Seite "Letztes Update 18:51" und sah damit aus wie eine, die
         # gleich wieder aktualisiert wird -- tatsaechlich kam die naechste
         # erst um 20:15. Der Stale-Banner greift erst nach 24 Stunden.
+        letzte_seite <- list(league_data = league_data, stand = Sys.time(), waittime = waittime)
         generate_static_site(output_dir = static_site_dir,
                              league_data = league_data,
                              ergebnisse = ergebnisse,
-                             waittime = waittime)
+                             now = letzte_seite$stand,
+                             waittime = waittime,
+                             chancen = chancen_sammeln(chancen_keys, league_data, letzte_seite$stand))
         last_render_signature <- render_signature
       } else {
         message(sprintf("Loop %d: No updates needed, skipping site generation", i))
@@ -1101,6 +1132,21 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
         i
       ))
     }
+
+    # Chancen-Verlauf NACH dem Rendern auffuellen, auch in Leerlaufrunden:
+    # Die Seite steht schon, fehlende Punkte erscheinen als Luecke. Die neu
+    # geschriebenen Seiten behalten den Stand der letzten Seitenerzeugung.
+    tryCatch({
+      geaendert <- chancen_nachrechnen(budget_s = chancen_budget_s)
+      if (length(geaendert) > 0 && !is.null(letzte_seite)) {
+        chancen_seiten_schreiben(
+          chancen_sammeln(intersect(geaendert, chancen_keys), letzte_seite$league_data, letzte_seite$stand),
+          static_site_dir, now = letzte_seite$stand, waittime = letzte_seite$waittime
+        )
+      }
+    }, error = function(e) {
+      message(sprintf("Loop %d: Chancen-Verlauf uebersprungen: %s", i, conditionMessage(e)))
+    })
 
     # Kein Sys.sleep() mehr am Rundenende: Die Wartezeit steht am KOPF der
     # naechsten Runde (s. dort). Derselbe Zeitpunkt in der Sequenz, aber

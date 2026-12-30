@@ -380,3 +380,31 @@ table.verlauf-tab .dneg{color:var(--akzent)}
   svg.verlauf{min-width:640px}
   #verlauf .modes button{padding:5px 9px;font-size:11px}
 }
+
+/* ---------- Saisonausgaenge im Verlauf ----------
+   Eine Linie je Zone auf gemeinsamer Skala, der heutige Wert als Punkt. */
+.chancen-verein{display:grid;grid-template-columns:13em 1fr;gap:4px 24px;padding:14px 0;
+  border-bottom:.5px solid var(--rule-soft)}
+.chancen-verein h3{font-family:var(--serif);font-weight:600;font-size:16px;margin:0;line-height:36px}
+.chancen-verein ul.zonen{list-style:none;margin:0;padding:0}
+.chancen-verein li{display:grid;grid-template-columns:12em 180px 4em 4em 1fr;gap:0 16px;align-items:center;
+  font-family:var(--sans);font-size:13px;color:var(--ink-2)}
+.chancen-verein .zwert,.chancen-verein .zdelta,.chancen-verein .zspanne{font-family:var(--mono);
+  font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.chancen-verein .zwert{color:var(--ink);font-weight:700}
+.chancen-verein .zspanne{color:var(--ink-3);text-align:left}
+.chancen-verein summary{font-family:var(--sans);font-size:12px;color:var(--ink-3);cursor:pointer;margin:4px 0}
+svg.spark{display:block;width:100%;height:36px;overflow:visible}
+svg.spark .spark-linie{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round}
+svg.spark .spark-ende{fill:var(--akzent)}
+
+@media (max-width:760px){
+  .chancen-verein{grid-template-columns:1fr}
+  .chancen-verein h3{line-height:1.3}
+  .chancen-verein li{grid-template-columns:1fr auto auto;gap:0 12px;padding:6px 0}
+  .chancen-verein .zname{grid-column:1;grid-row:1}
+  .chancen-verein .zwert{grid-column:2;grid-row:1}
+  .chancen-verein .zdelta{grid-column:3;grid-row:1;min-width:3.6em}
+  .chancen-verein svg.spark{grid-column:1;grid-row:2}
+  .chancen-verein .zspanne{grid-column:2 / 4;grid-row:2;text-align:right}
+}
