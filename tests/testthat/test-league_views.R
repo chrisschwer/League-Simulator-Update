@@ -299,6 +299,20 @@ test_that("jede Liga traegt einen eigenen verlauf_slug, die Bundesliga bundeslig
   expect_null(views[["rl-aufstieg"]]$verlauf_slug)
 })
 
+test_that("fuenf Ligen tragen einen chancen_slug, die Regionalligen keinen", {
+  views <- source_module("league_views")$league_views()
+  cs <- unlist(lapply(unclass(views), function(v) v$chancen_slug))
+
+  expect_identical(cs, c(
+    bundesliga = "bundesliga-chancen",
+    zweite_bundesliga = "2-bundesliga-chancen",
+    dritte_liga = "3-liga-chancen",
+    frauen_bundesliga = "frauen-bundesliga-chancen",
+    zweite_frauen_bundesliga = "2-frauen-bundesliga-chancen"
+  ))
+  expect_null(views[["rl-aufstieg"]]$chancen_slug)
+})
+
 test_that("die Relegationen der Profiligen sind optionale berechnete Spalten", {
   # "Aufstieg gesamt" / "Abstieg gesamt" stehen NEBEN den Platzsummen. Fehlt
   # das Objekt, faellt nur die Spalte weg: computed_optional.

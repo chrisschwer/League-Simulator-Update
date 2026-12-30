@@ -1296,3 +1296,82 @@ async fn tracked_teams_validation_rejects_bad_input() {
         assert_bad_request(status, &body, fehler);
     }
 }
+
+/// Drei Teams, alle Spiele offen: genug Streuung, dass zwei verschiedene
+/// Seeds praktisch nie dieselbe Matrix liefern.
+fn offene_saison_payload() -> Value {
+    json!({
+        "schedule": [
+            [1, 2, null, null], [2, 3, null, null], [3, 1, null, null],
+            [2, 1, null, null], [3, 2, null, null], [1, 3, null, null]
+        ],
+        "elo_values": [1550.0, 1500.0, 1450.0],
+        "iterations": 2000
+    })
+}
+
+#[tokio::test]
+async fn simulate_with_seed_is_reproducible_and_depends_on_the_seed() {
+    let mut payload = offene_saison_payload();
+    payload["seed"] = json!(42);
+    let (status, a) = send(post_simulate_json(payload.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, b) = send(post_simulate_json(payload.clone())).await;
+    payload["seed"] = json!(43);
+    let (_, c) = send(post_simulate_json(payload)).await;
+
+    assert_eq!(a["probability_matrix"], b["probability_matrix"]);
+    assert_ne!(a["probability_matrix"], c["probability_matrix"]);
+}
+
+#[tokio::test]
+async fn simulate_without_seed_keeps_drawing_fresh_randomness() {
+    let (_, a) = send(post_simulate_json(offene_saison_payload())).await;
+    let (_, b) = send(post_simulate_json(offene_saison_payload())).await;
+
+    assert_ne!(a["probability_matrix"], b["probability_matrix"]);
+}
+
+/// Masken, Staffeln und verfolgte Teams werten dieselben Laeufe nur aus. Der
+/// Verlauf rechnet ohne Staffel-Zuordnung, der Hauptlauf mit -- beide muessen
+/// bei gleichem Seed dieselbe Prognose liefern.
+#[tokio::test]
+async fn simulate_with_seed_ignores_pure_evaluation_fields() {
+    let mut schlicht = offene_saison_payload();
+    schlicht["seed"] = json!(7);
+    let mut mit_auswertung = schlicht.clone();
+    mit_auswertung["eligibility_masks"] = json!([[true, false, true]]);
+    mit_auswertung["group_of_team"] = json!([0, 1, 0]);
+    mit_auswertung["relegation_places"] = json!(1);
+    mit_auswertung["tracked_teams"] = json!([1]);
+    mit_auswertung["tracked_direct_places"] = json!(1);
+
+    let (status_a, a) = send(post_simulate_json(schlicht)).await;
+    let (status_b, b) = send(post_simulate_json(mit_auswertung)).await;
+
+    assert_eq!(status_a, StatusCode::OK);
+    assert_eq!(status_b, StatusCode::OK, "Body: {b}");
+    assert_eq!(a["probability_matrix"], b["probability_matrix"]);
+}
+
+#[tokio::test]
+async fn simulate_batch_honours_the_seed() {
+    let mut payload = offene_saison_payload();
+    payload["seed"] = json!(42);
+    let (_, einzeln) = send(post_simulate_json(payload.clone())).await;
+    let batch = Request::builder()
+        .method("POST")
+        .uri("/simulate/batch")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({"leagues": [{"name": "L", "request": payload}]})).unwrap(),
+        ))
+        .unwrap();
+    let (status, body) = send(batch).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["results"][0]["response"]["probability_matrix"],
+        einzeln["probability_matrix"]
+    );
+}
