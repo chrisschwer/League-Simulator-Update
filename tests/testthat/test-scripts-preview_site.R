@@ -193,3 +193,26 @@ test_that("preview_site.R nimmt league_data als drittes Argument -- die Verlaufs
   expect_true(file.exists(file.path(out, "2-bundesliga-verlauf.html")))
   expect_match(html_lesen(file.path(out, "index.html")), 'href="bundesliga-verlauf.html"', fixed = TRUE)
 })
+
+test_that("preview_site.R nimmt die Chancen-Daten als viertes Argument", {
+  rscript <- Sys.which("Rscript")
+  skip_if(!nzchar(rscript), "Rscript nicht im PATH")
+  fixture <- withr::local_tempfile(fileext = ".Rds")
+  ld_datei <- withr::local_tempfile(fileext = ".rds")
+  chancen_datei <- withr::local_tempfile(fileext = ".rds")
+  out <- withr::local_tempdir()
+  fixture_zehn_ligen(fixture)
+  saveRDS(list(bundesliga = verlauf_beispiel()), ld_datei)
+  u <- chancen_umgebung()
+  u$lauf(chancen_spiele(1))
+  saveRDS(list(bundesliga = u$daten()), chancen_datei)
+
+  ausgabe <- suppressWarnings(system2(
+    rscript, c(shQuote(skript_pfad()), shQuote(fixture), shQuote(out), shQuote(ld_datei), shQuote(chancen_datei)),
+    stdout = TRUE, stderr = TRUE
+  ))
+  status <- attr(ausgabe, "status")
+  expect_true(is.null(status) || status == 0L, info = paste(ausgabe, collapse = "\n"))
+  expect_true(file.exists(file.path(out, "bundesliga-chancen.html")))
+  expect_match(html_lesen(file.path(out, "index.html")), 'href="bundesliga-chancen.html"', fixed = TRUE)
+})
