@@ -18,10 +18,20 @@
         sep = ":", collapse = "|")
 }
 
-# Fixture ids a league's season data reports as finished (STATUS_BEENDET is
-# defined in league_details.R, sourced by the loop before use).
-.fixtures_beendet_ids <- function(fixtures) {
-  fixtures$fixture$id[fixtures$fixture$status$short %in% STATUS_BEENDET]
+# Die feststehenden Ergebnisse einer Liga als "id:status:heim:gast" je Spiel.
+# Nicht nur die IDs: Eine Torkorrektur und eine Wertung am gruenen Tisch aendern
+# die Endtabelle ebenso. Eine Wertung zaehlt erst mit beiden Toren -- ohne sie
+# simuliert transform_data() das Spiel weiter. (STATUS_BEENDET und
+# STATUS_AWARDED stehen in league_details.R, vom Loop vorher gesourct.)
+.fixtures_ergebnis_signatur <- function(fixtures) {
+  id <- fixtures$fixture$id
+  status <- fixtures$fixture$status$short
+  tore <- function(x) if (is.null(x)) rep(NA, length(id)) else x
+  heim <- tore(fixtures$goals$home)
+  gast <- tore(fixtures$goals$away)
+  steht <- status %in% STATUS_BEENDET |
+    (status %in% STATUS_AWARDED & !is.na(heim) & !is.na(gast))
+  paste(id, status, heim, gast, sep = ":")[steht]
 }
 
 update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0,
@@ -134,6 +144,7 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
   source("RCode/rl_verdrahtung.R")
   source("RCode/relegation_2bl.R")
   source("RCode/rl_sperre.R")
+  source("RCode/chancen_verlauf.R")
 
   # Die Ligen dieses Laufs. Reihenfolge = Registry-Reihenfolge und damit
   # Fetch-Reihenfolge; sie ist Vertrag (test-update_all_leagues_loop.R).
@@ -143,8 +154,8 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
     liga_keys
   )
 
-  # Je Liga die Menge beendeter Fixture-Ids zum Zeitpunkt der letzten
-  # Simulation. NULL bis Loop 1 simuliert hat. Ein Mengenvergleich, keine
+  # Je Liga die Menge feststehender Ergebnisse (.fixtures_ergebnis_signatur())
+  # zum Zeitpunkt der letzten Simulation. NULL bis Loop 1 simuliert hat. Ein Mengenvergleich, keine
   # Zaehlung: Zaehlungen koennen zufaellig gleich bleiben, waehrend sich die
   # Fixtures dahinter aendern (issue #154).
   beendet <- stats::setNames(vector("list", length(liga_keys)), liga_keys)
@@ -563,11 +574,11 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
         }
       }
 
-      # New per-league sets of finished fixtures (NULL fuer eine Liga ohne
-      # Fetch -- s. .fixtures_beendet_ids(NULL); ihr alter beendet[[key]]-
+      # New per-league sets of final results (leer fuer eine Liga ohne
+      # Fetch -- s. .fixtures_ergebnis_signatur(NULL); ihr alter beendet[[key]]-
       # Stand bleibt unten unangetastet, weil sie gar nicht erst in ok_keys
       # steht).
-      beendet_new <- lapply(fixtures, .fixtures_beendet_ids)
+      beendet_new <- lapply(fixtures, .fixtures_ergebnis_signatur)
 
       # transform data. Je Liga per tryCatch isoliert (Issue #208): eine
       # unbekannte Team-ID (transform_data.R) darf nur DIESE Liga aus der
@@ -706,8 +717,16 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
             if (length(verfolgt) == 0L) verfolgt <- NULL
           }
 
+          # Ligen mit Chancen-Seite rechnen mit festem Seed aus ihren Eingaben:
+          # Der letzte Punkt des Verlaufs IST diese Prognose, und nach einem
+          # Neustart muss dieselbe herauskommen.
+          seed <- NULL
+          if (!is.null(league_views()[[key]]$chancen_slug)) {
+            seed <- sim_seed(sim_schluessel(spielplan, n, tormodell, masken))
+          }
+
           ergebnisse[[key]] <- leagueSimulatorRust(
-            spielplan, n = n,
+            spielplan, n = n, seed = seed,
             groupOfTeam = zuordnung, relegationPlaces = plaetze,
             toreSlope = tormodell$tore_slope, toreIntercept = tormodell$tore_intercept,
             eligibilityMasks = masken,
