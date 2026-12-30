@@ -212,7 +212,7 @@ test_that("pages reference the shared stylesheet and favicon and load nothing ex
 
   html <- read_html(render_bundesliga(gen, env, out))
 
-  expect_true(grepl('href="assets/site.css"', html, fixed = TRUE))
+  expect_match(html, 'href="assets/site\\.css\\?v=[0-9a-f]{8}"')
   expect_true(grepl('rel="icon"', html, fixed = TRUE))
 
   # Selbstenthaltend: keine externen Ressourcen, keine Bilder mehr
@@ -373,10 +373,28 @@ test_that("die Fallback-Seite liefert Stylesheet und Favicon mit und verweist au
   expect_true(file.exists(file.path(out, "assets", "site.css")))
   expect_true(file.exists(file.path(out, "assets", "favicon.svg")))
   html <- read_html(file.path(out, "index.html"))
-  expect_true(grepl('href="assets/site.css"', html, fixed = TRUE))
+  expect_match(html, 'href="assets/site\\.css\\?v=[0-9a-f]{8}"')
 
   # Keine Liga-Seite, keine Methodik-Seite -- nur die Fallback-Seite selbst.
   expect_identical(list.files(out, pattern = "\\.html$"), "index.html")
+})
+
+test_that("die Kennung am Stylesheet-Link wechselt genau dann, wenn sich das CSS aendert", {
+  # Browser behalten assets/* fuenf Minuten; ohne neue Adresse trifft nach einem
+  # Deploy neues HTML auf altes CSS.
+  gen <- source_module("generate_static_site")
+  quelle <- withr::local_tempdir()
+  file.copy(file.path("..", "..", "RCode", "site_assets"), quelle, recursive = TRUE)
+  gen$.gss_dir <- quelle
+  link <- function() {
+    html <- gen$.head_html("Test")
+    regmatches(html, regexpr('assets/site\\.css\\?v=[0-9a-f]{8}', html))
+  }
+  vorher <- link()
+  expect_length(vorher, 1L)
+  expect_identical(link(), vorher)
+  cat("/* neu */\n", file = file.path(quelle, "site_assets", "site.css"), append = TRUE)
+  expect_false(identical(link(), vorher))
 })
 
 test_that(".copy_assets ueberschreibt veraltete Kopien und kopiert jede Schriftdatei", {
