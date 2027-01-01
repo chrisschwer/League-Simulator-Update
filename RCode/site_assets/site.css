@@ -42,6 +42,13 @@
      Zellen. Die Zelle traegt nur --t (0..1) und --hi (0/1), siehe
      .heat_style() in render_helpers.R. */
   --heat-hi:#1F3A4D; --heat-on-hi:#FFFFFF;
+  /* Saisonausgaenge (Chancen-Seiten): Silber fuer die Schale, Blau fuer die
+     Champions League, Rot fuer den Abstieg. Trennbarkeit bei Farbfehlsichtig-
+     keit geprueft; gestrichelt heisst "fuehrt in weitere Spiele". Herleitung:
+     docs/superpowers/specs/2027-01-01-chancen-grafik-design.md */
+  --z-silber:#C3C9D0; --z-kontur:#6E7780; --z-blau:#183D9C; --z-orange:#E2700F; --z-conf:#4FB08A;
+  --z-aufstieg:#1A6B12; --z-relauf:#6FB56A; --z-gold:#C9A227; --z-grau:#807B73; --z-abstieg:#C8102E;
+  --z-neben:#DDD8CC; --schleier:#15130F73;
   --serif:'Source Serif 4',Georgia,serif; --sans:'Inter Tight',-apple-system,'Helvetica Neue',Arial,sans-serif;
   --mono:'JetBrains Mono',Menlo,Consolas,monospace;
   color-scheme:light;
@@ -58,6 +65,9 @@
     --gruen:#74AD68; --rule-dim:#24211D; --ink-dim:#5C574E;
     --akzent-hover:#F2877C; --auf-tinte:#161411; --auf-ocker:#161411;
     --heat-hi:#7FA7C4; --heat-on-hi:#161411;
+    --z-silber:#C3C9D0; --z-kontur:#737B84; --z-blau:#1D60BC; --z-orange:#FF7F2A; --z-conf:#4FC2A0;
+    --z-aufstieg:#4FB845; --z-relauf:#9FDC98; --z-gold:#F0C95A; --z-grau:#8A857E; --z-abstieg:#D42A3A;
+    --z-neben:#3A362F; --schleier:#000000A6;
     color-scheme:dark;
   }
 }
@@ -382,29 +392,91 @@ table.verlauf-tab .dneg{color:var(--akzent)}
 }
 
 /* ---------- Saisonausgaenge im Verlauf ----------
-   Eine Linie je Zone auf gemeinsamer Skala, der heutige Wert als Punkt. */
-.chancen-verein{display:grid;grid-template-columns:13em 1fr;gap:4px 24px;padding:14px 0;
-  border-bottom:.5px solid var(--rule-soft)}
-.chancen-verein h3{font-family:var(--serif);font-weight:600;font-size:16px;margin:0;line-height:36px}
+   Je Verein eine Grafik, eine Linie je Zone. .neben = hellgraue Nebenlinie;
+   .wahl am Bereich und .an an der Zone heben hervor (assets/chancen.js). */
+.z-silber{--z:var(--z-silber)} .z-blau{--z:var(--z-blau)} .z-orange{--z:var(--z-orange)}
+.z-conf{--z:var(--z-conf)} .z-aufstieg{--z:var(--z-aufstieg)} .z-relauf{--z:var(--z-relauf)}
+.z-gold{--z:var(--z-gold)} .z-grau{--z:var(--z-grau)} .z-abstieg{--z:var(--z-abstieg)}
+
+.zmuster{display:block;flex:none;width:26px;height:0;border-top:2.5px solid var(--z)}
+.zmuster.strich{border-top-style:dashed}
+.zmuster.z-silber{height:5px;border:1px solid var(--z-kontur);border-radius:3px;background:var(--z)}
+
+.chancen-legende{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:4px 8px;
+  background:var(--paper);padding:10px 0;border-bottom:1px solid var(--rule)}
+.chancen-legende button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;flex:none;
+  font-family:var(--sans);font-size:13px;color:var(--ink);padding:4px 10px;border:1px solid transparent;border-radius:3px}
+.chancen-legende button:enabled{cursor:pointer}
+.chancen-legende button:enabled:hover{border-color:var(--rule)}
+.chancen-legende button[aria-pressed="true"]{border-color:var(--ink);background:var(--surface-2)}
+.chancen-legende button:focus-visible{outline:2px solid var(--akzent);outline-offset:-2px}
+
+.chancen-verein{padding:16px 0 14px;border-bottom:.5px solid var(--rule-soft)}
+.chancen-verein .ckopf{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 6px}
+.chancen-verein h3{font-family:var(--serif);font-weight:600;font-size:17px;margin:0;line-height:1.3}
+.chancen-verein.klickbar h3,.chancen-verein.klickbar .cgrafik.klein{cursor:pointer}
+.chancen-verein.klickbar h3:hover{text-decoration:underline;text-decoration-color:var(--akzent);
+  text-decoration-thickness:1px;text-underline-offset:3px}
+.cgross,.czu{font-family:var(--sans);font-size:12px;color:var(--ink-2);background:none;border:1px solid var(--rule);
+  border-radius:3px;padding:3px 10px;cursor:pointer}
+.cgross:hover,.czu:hover{color:var(--ink);border-color:var(--ink-3)}
+.chancen-werte{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 36px;align-items:center}
 .chancen-verein ul.zonen{list-style:none;margin:0;padding:0}
-.chancen-verein li{display:grid;grid-template-columns:12em 180px 4em 4em 1fr;gap:0 16px;align-items:center;
-  font-family:var(--sans);font-size:13px;color:var(--ink-2)}
+.chancen-verein li,.chancen-verein .zkopf{display:grid;grid-template-columns:26px minmax(0,1fr) 46px 50px 112px;
+  gap:0 12px;align-items:center;font-family:var(--sans);font-size:13px;line-height:1.3;color:var(--ink-2);padding:4px 0}
+.chancen-verein .zkopf{font-size:11px;color:var(--ink-3);margin:0;padding:0}
+.chancen-verein .zkopf span:nth-child(n+3){text-align:right}
 .chancen-verein .zwert,.chancen-verein .zdelta,.chancen-verein .zspanne{font-family:var(--mono);
-  font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  font-size:12px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .chancen-verein .zwert{color:var(--ink);font-weight:700}
-.chancen-verein .zspanne{color:var(--ink-3);text-align:left}
+.chancen-verein .zspanne{color:var(--ink-3)}
 .chancen-verein summary{font-family:var(--sans);font-size:12px;color:var(--ink-3);cursor:pointer;margin:4px 0}
-svg.spark{display:block;width:100%;height:36px;overflow:visible}
-svg.spark .spark-linie{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round}
-svg.spark .spark-ende{fill:var(--akzent)}
+.wahl li:not(.an){opacity:.45}
+.chancen-verein li:focus-visible{outline:2px solid var(--akzent);outline-offset:-1px}
+
+svg.cgrafik{display:block;width:100%;height:auto}
+.cgrafik .raster,.cgrafik .marke{stroke:var(--rule-soft);stroke-width:.7}
+.cgrafik .marke{stroke:var(--rule)}
+.cgrafik text{font-family:var(--sans);font-size:9.5px;font-variant-numeric:lining-nums tabular-nums}
+.cgrafik.gross text{font-size:12px}
+.cgrafik.hoch text{font-size:10.5px}
+.cgrafik .achse{fill:var(--ink-3);text-anchor:middle}
+.cgrafik .achse[text-anchor="start"]{text-anchor:start}
+.cgrafik .achse.y{text-anchor:end}
+.cgrafik use{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.cgrafik .linie{stroke:var(--z);stroke-width:2}
+.cgrafik .strich .linie{stroke-dasharray:5 4}
+.cgrafik .kontur{stroke:var(--z-kontur);stroke-width:4.2}
+.cgrafik .z-silber .linie{stroke-width:2.6}
+.cgrafik .griff{stroke:transparent;stroke-width:12;pointer-events:stroke}
+.cgrafik .ende{fill:var(--z)}
+.cgrafik .z-silber .ende{stroke:var(--z-kontur)}
+.cgrafik .ename,.cgrafik .ewert{fill:var(--ink)}
+.cgrafik .ewert{display:none;font-weight:700}
+/* Nebenlinien: von sich aus (.neben) oder weil eine andere Zone gewaehlt ist. */
+.cgrafik .zone.neben:not(.an) .linie,.wahl .cgrafik .zone:not(.an) .linie{stroke:var(--z-neben);stroke-width:1;
+  stroke-dasharray:none}
+.cgrafik .zone.neben:not(.an) :is(.ende,.kontur),.wahl .cgrafik .zone:not(.an) :is(.ende,.kontur,.ename){display:none}
+.wahl .cgrafik .zone.an .ename{display:none}
+.wahl .cgrafik .zone.an .ewert{display:inline}
+
+.chancen-verein dialog{width:min(900px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 48px);padding:0;
+  border:1px solid var(--rule);background:var(--paper);color:var(--ink)}
+.chancen-verein dialog::backdrop{background:var(--schleier)}
+.cfenster{padding:20px 24px 22px}
+.chancen-verein .dtitel{font-family:var(--serif);font-weight:600;font-size:22px;line-height:1.3;margin:0}
+.cfenster .zkopf{margin-top:12px}
+svg.cgrafik.hoch{display:none}
+html:has(.chancen-verein dialog[open]){overflow:hidden}
 
 @media (max-width:760px){
-  .chancen-verein{grid-template-columns:1fr}
-  .chancen-verein h3{line-height:1.3}
-  .chancen-verein li{grid-template-columns:1fr auto auto;gap:0 12px;padding:6px 0}
-  .chancen-verein .zname{grid-column:1;grid-row:1}
-  .chancen-verein .zwert{grid-column:2;grid-row:1}
-  .chancen-verein .zdelta{grid-column:3;grid-row:1;min-width:3.6em}
-  .chancen-verein svg.spark{grid-column:1;grid-row:2}
-  .chancen-verein .zspanne{grid-column:2 / 4;grid-row:2;text-align:right}
+  .chancen-legende{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .chancen-werte{grid-template-columns:minmax(0,1fr)}
+  .chancen-verein li,.chancen-verein .zkopf{grid-template-columns:22px minmax(0,1fr) 36px 42px 88px;gap:0 6px}
+  .chancen-verein .zwert,.chancen-verein .zdelta,.chancen-verein .zspanne{font-size:10.5px}
+  .zmuster{width:22px}
+  .chancen-verein dialog{width:100vw;height:100dvh;max-height:none;margin:0;border:0}
+  .cfenster{padding:16px;min-height:100%}
+  svg.cgrafik.gross{display:none}
+  svg.cgrafik.hoch{display:block}
 }
