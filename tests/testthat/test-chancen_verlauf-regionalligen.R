@@ -173,3 +173,14 @@ test_that("Tage vor dem ersten eigenen Spiel sind keine Punkte", {
   u$lauf(stand)
   expect_identical(names(u$punkte("rl_west")), "Start")
 })
+
+test_that("spielen nur noch andere Ligen, bleibt der Vergleich beim letzten eigenen Spieltag", {
+  u <- chancen_rl_umgebung()
+  stand <- chancen_rl_stand()
+  stand$dritte_liga <- chancen_spiele(3, chancen_rl_ligateams(u$teams, "dritte_liga"))
+  u$lauf(stand)
+  entry <- chancen_entry(stand$rl_west, chancen_rl_ligateams(u$teams, "rl_west"))
+  d <- u$cv$chancen_daten("rl_west", entry, Sys.time(), speicher = u$speicher)
+  expect_identical(utils::tail(d$stichtage, 1), "2026-09-06")
+  expect_identical(d$vergleich, "2026-08-23")
+})

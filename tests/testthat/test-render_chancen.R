@@ -8,6 +8,7 @@ rc_daten <- function(name = "Verein A") {
   list(
     version = 1L, liga = "Bundesliga", saison = "2026/27", stand = "2026-12-30T11:00:00+01:00",
     zonen = rc_zonen, stichtage = c(NA, "2026-08-22", "2026-08-29", "2026-09-12"),
+    vergleich = "2026-08-29",
     teams = list(
       list(id = 101, kuerzel = "AAA", name = name, top = c("Abstieg", "Mittelfeld", "Relegation"),
            verlauf = list(Meister = c(0, 0, 0, 0), Mittelfeld = c(.5, .5, .5, .3),
@@ -21,7 +22,7 @@ rc_daten <- function(name = "Verein A") {
 
 rc_vor_saison <- function() {
   d <- rc_daten()
-  d$stichtage <- NA_character_
+  d$stichtage <- d$vergleich <- NA_character_
   d$teams <- lapply(d$teams, function(t) {
     t$verlauf <- lapply(t$verlauf, function(r) r[[2]])
     t
@@ -283,7 +284,8 @@ test_that("Titel, Ueberschrift, Rueckweg und der Hinweis auf das heutige Modell"
 
 test_that("#chancen-daten steht vollstaendig im HTML und erfuellt das Schema", {
   j <- chancen_json_lesen(rc_seite(rc_daten()))
-  expect_identical(names(j), c("version", "liga", "saison", "stand", "zonen", "stichtage", "teams"))
+  expect_identical(names(j), c("version", "liga", "saison", "stand", "zonen", "stichtage", "vergleich",
+                                 "teams"))
   expect_identical(j$version, 1L)
   expect_identical(j$stand, "2026-12-30T11:00:00+01:00")
   expect_identical(j$zonen, as.list(rc_zonen))
@@ -352,4 +354,17 @@ test_that("nur Regionalligen erklaeren, dass die Abstiegsgefahr an der 3. Liga h
     pfad <- gen$render_chancen_page(unclass(gen$league_views())[[key]], u$daten(), out)
     expect_identical(grepl("wie viele Drittligisten", html_lesen(pfad), fixed = TRUE), key == "rl_west", info = key)
   }
+})
+
+test_that("die Veraenderung rechnet gegen den Vergleichstag, nicht gegen den vorigen Punkt", {
+  d <- rc_daten()
+  d$vergleich <- "2026-08-22"
+  html <- rc_seite(d)
+  expect_match(rc_zeile(rc_verein(html, 101), "Abstieg"), '<span class="zdelta">+25,0</span>', fixed = TRUE)
+  expect_match(html, "dem Stand vom 22.08., vor dem letzten abgeschlossenen Spieltag.", fixed = TRUE)
+  # Am ersten Spieltag: gegen die Prognose vor der Saison.
+  d$vergleich <- NA_character_
+  html <- rc_seite(d)
+  expect_match(rc_zeile(rc_verein(html, 101), "Abstieg"), '<span class="zdelta">+20,0</span>', fixed = TRUE)
+  expect_match(html, "gegenüber der Prognose vor dem ersten Spiel.", fixed = TRUE)
 })

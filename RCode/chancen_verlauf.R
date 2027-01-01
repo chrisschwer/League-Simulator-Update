@@ -449,8 +449,25 @@ chancen_nachrechnen <- function(budget_s = 20, speicher = .chancen_speicher,
   names(werte)[oben[werte[oben] >= 0.005]]
 }
 
+# Der Stichtag, gegen den "zuletzt" rechnet: der letzte vor dem zuletzt
+# abgeschlossenen Spieltag der Liga (wie im Rueckblick). Der vorige Punkt taugt
+# dafuer nicht: Er liegt oft mitten im Spieltag, und bei den Regionalligen
+# haben seither womoeglich nur andere Ligen gespielt. NA = vor dem ersten Spiel.
+.cv_vergleich <- function(haupt) {
+  spieltag <- letzter_fertiger_spieltag(extract_fixture_details(haupt$fixtures))
+  if (is.null(spieltag) || length(haupt$tage) == 1L) {
+    return(NA_character_)
+  }
+  # Ein weit vorgezogenes Spiel kann einen Beginn in der Zukunft ergeben; dann
+  # zaehlt der letzte Tag, an dem die Liga gespielt hat.
+  beginn <- format(as.POSIXct(spieltag$beginn, origin = "1970-01-01", tz = "UTC"),
+                   "%Y-%m-%d", tz = "Europe/Berlin")
+  beginn <- min(beginn, haupt$tage[length(haupt$tage)])
+  haupt$stichtage[1L + sum(haupt$stichtage[-1] < beginn)]
+}
+
 # Der Vertrag mit Seite und Widget (#chancen-daten). NULL ohne Hauptlauf oder
-# ohne Tabelle; fehlende Punkte sind NA.
+# ohne Tabelle; fehlende Punkte sind NA. `vergleich` ist einer der `stichtage`.
 chancen_daten <- function(key, league_entry, stand, speicher = .chancen_speicher) {
   haupt <- speicher$haupt[[key]]
   tab <- league_entry$tabelle
@@ -481,6 +498,7 @@ chancen_daten <- function(key, league_entry, stand, speicher = .chancen_speicher
     liga = sub("^Saisonprognose ", "", view$plot_title),
     saison = elo_verlauf_saison(.cv_anstoss(haupt$fixtures)),
     stand = sub("(\\d{2})$", ":\\1", format(stand, "%Y-%m-%dT%H:%M:%S%z", tz = "Europe/Berlin")),
-    zonen = zonen, stichtage = haupt$stichtage, teams = teams
+    zonen = zonen, stichtage = haupt$stichtage,
+    vergleich = .cv_vergleich(haupt), teams = teams
   )
 }

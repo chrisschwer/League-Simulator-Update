@@ -228,6 +228,24 @@ nachholspiel_markierung <- function(details) {
   }, logical(1))
 }
 
+# Der zuletzt abgeschlossene Spieltag: der aktuelle (A), wenn er fertig ist,
+# sonst A-1. Fertig: Vor Beginn von A+1 steht in A nichts mehr aus. Eigene
+# verlegte Spiele (Nachholspiele) halten A nicht offen, laufende schon.
+# Liefert list(round, beginn) -- am ersten Spieltag ist `round` 0 und der Beginn
+# der von A -- oder NULL vor dem ersten Spiel.
+letzter_fertiger_spieltag <- function(details, nachhol = nachholspiel_markierung(details)) {
+  aktuell <- current_matchday(details)
+  if (is.na(aktuell)) {
+    return(NULL)
+  }
+  regulaer_a <- !is.na(details$round) & details$round == aktuell & !nachhol
+  fertig <- all(details$status[regulaer_a] %in% c(STATUS_ERGEBNIS, STATUS_VERSCHOBEN))
+  untere <- if (fertig) aktuell else aktuell - 1L
+  beginn <- .spieltag_beginn(details)
+  anker_round <- if (as.character(untere) %in% names(beginn)) untere else aktuell
+  list(round = untere, beginn = beginn[[as.character(anker_round)]])
+}
+
 rueckblick_matches <- function(details) {
   empty <- details[0, ]
   empty$nachholspiel <- logical(0)
@@ -238,19 +256,13 @@ rueckblick_matches <- function(details) {
   }
 
   nachhol <- nachholspiel_markierung(details)
-  beginn <- .spieltag_beginn(details)
   # Ein Spiel ohne lesbare Runde (NA aus extract_fixture_details) gehoert in
   # kein Fenster; sonst entstuende beim Subsetting eine Komplett-NA-Zeile.
   lesbar <- !is.na(details$round)
 
-  # Fertig: Vor Beginn von A+1 steht in A nichts mehr aus. Eigene verlegte
-  # Spiele (Nachholspiele) halten A nicht offen, laufende schon.
-  regulaer_a <- lesbar & details$round == aktuell & !nachhol
-  fertig <- all(details$status[regulaer_a] %in% c(STATUS_ERGEBNIS, STATUS_VERSCHOBEN))
-
-  untere <- if (fertig) aktuell else aktuell - 1L
-  anker_round <- if (as.character(untere) %in% names(beginn)) untere else aktuell
-  anker <- beginn[[as.character(anker_round)]]
+  fenster <- letzter_fertiger_spieltag(details, nachhol)
+  untere <- fenster$round
+  anker <- fenster$beginn
 
   kickoff <- as.numeric(details$kickoff)
   im_fenster <- details$round <= aktuell &

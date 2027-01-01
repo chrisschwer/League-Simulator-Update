@@ -34,6 +34,12 @@ erreichen, nicht, sie zu gewinnen.
 - **Der letzte Punkt ist die Zahl der Ligaseite.** Der Loop hält ihn nach der
   Kopplung fest, auch wenn sich nur die 2. Bundesliga oder die 3. Liga bewegt hat.
   Die Regionalligen rechnen dafür mit festem Seed.
+- **Spalte „zuletzt“** (alle Ligen): Veränderung gegenüber dem Stand vor dem
+  zuletzt abgeschlossenen Spieltag, nach derselben Definition wie der Rückblick
+  (`letzter_fertiger_spieltag()`); am ersten Spieltag gegenüber der Prognose vor
+  der Saison. Vorher zählte der vorige Kalendertag mit Ergebnissen, was mitten im
+  Spieltag und nach Spielen nur anderer Ligen oft ±0,0 ergab. Der Vergleichstag
+  steht als `vergleich` im Datenblock.
 - **Schlüssel.** Der Schlüssel eines Punktes umfasst alle beteiligten Stände. Ein
   späteres Ergebnis der 3. Liga lässt frühere Punkte stehen, eine Korrektur an
   einem früheren rechnet sie neu.
