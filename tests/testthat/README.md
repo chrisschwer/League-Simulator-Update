@@ -117,7 +117,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `test-update_all_leagues_loop-rust.R` | 2 | rust-required |
 | `test-update_all_leagues_loop-sicherheitsnetz.R` | 4 | sicherheitsnetz-zeit |
 | `test-update_all_leagues_loop-verdrahtung.R` | 24 (+2, #291: eine Simulation je Regionalliga; Aufstieg <= Meister auf der Aufstiegsseite; +1, #293: `elo_neutral` reist bis `rl_aktuelle_elo()`) | rl-verdrahtung (21 Bl.) |
-| `test-updateScheduler.R` | 15 | frauen-ligen-aktivierung (4 Bl.) |
+| `test-updateScheduler.R` | 36 | frauen-ligen-aktivierung (4 Bl.) |
 | `test-waechter-ci-pfade.R` | 2 | ein-elo-walk (2 Bl.) |
 | `test-waechter-quelltext.R` | 9 | ein-elo-walk (3 Bl.), frauen-ligen-aktivierung (1 Bl.), kuerzel-tooltip (1 Bl.), modellkonstanten-nur-in-rust, phase5-regionalligen (1 Bl.) |
 | `test-waechter-teststruktur.R` | 6 (seit Stufe 4.7: 8) | — (neu in Stufe 2, prüft die Namenskonvention selbst) |

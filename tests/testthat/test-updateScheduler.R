@@ -2,7 +2,7 @@ library(testthat)
 
 # --- Zeitfenster ------------------------------------------------------------
 
-source_scheduler <- function() {
+source_scheduler <- function(heute = NULL) {
   # updateScheduler.R fuehrt beim Sourcen main() aus; nur die Konstanten,
   # plane_fenster() und calculate_loops() werden gebraucht -- deshalb alles
   # bis main() auswerten.
@@ -14,6 +14,8 @@ source_scheduler <- function() {
   setwd(file.path(old, "..", ".."))
 
   env <- new.env()
+  # Der Dateikopf bestimmt ohne SEASON die Saison aus dem heutigen Datum.
+  if (!is.null(heute)) env$Sys.Date <- function() as.Date(heute)
   code <- readLines(file.path("RCode", "updateScheduler.R"))
   ende <- grep("^main <- function", code)[1] - 1
   eval(parse(text = paste(code[seq_len(ende)], collapse = "\n")), envir = env)
@@ -53,6 +55,27 @@ test_that("ein gesetztes DURATION begrenzt weiterhin", {
   env <- source_scheduler()
 
   expect_equal(env$DURATION, 60)
+})
+
+# --- Saison ------------------------------------------------------------------
+
+test_that("ohne SEASON zaehlt die laufende Saison, auch nach dem Jahreswechsel", {
+  # Nicht gesetzt und leer sind zweierlei: docker-compose uebergibt eine leere
+  # Variable, ein lokaler Lauf gar keine. Am 01.01.2027 suchte der nicht
+  # gesetzte Fall nach TeamList_2027.csv und brach ab.
+  for (season in list(NA, "")) {
+    withr::local_envvar(c(SEASON = season))
+    for (heute in c("2026-07-01", "2026-12-31", "2027-01-01", "2027-06-30")) {
+      env <- suppressMessages(source_scheduler(heute))
+      expect_identical(env$SEASON, "2026", info = paste(season, heute))
+      expect_identical(env$team_list_file, "RCode/TeamList_2026.csv")
+    }
+  }
+})
+
+test_that("ein gesetztes SEASON geht vor", {
+  withr::local_envvar(c(SEASON = "2025"))
+  expect_identical(source_scheduler("2027-01-01")$SEASON, "2025")
 })
 
 # --- Tagesplan: plane_fenster / calculate_loops -----------------------------
