@@ -655,7 +655,7 @@ test_that("fuehre_fruehlauf_aus: die Kontingent-Pruefung rechnet mit den Kosten 
   expect_equal(p$kont_args[[1]]$avg_calls_per_loop, 1 + length(league_ids()))
 })
 
-test_that("fuehre_fruehlauf_aus: der Chancen-Verlauf bekommt nachts fuenf Minuten Rechenzeit", {
+test_that("fuehre_fruehlauf_aus: der Chancen-Verlauf bekommt nachts zehn Minuten Rechenzeit", {
   # Der Speicher ist nach dem taeglichen Neustart leer; der Fruehlauf fuellt
   # ihn, der Tageslauf desselben Prozesses rechnet nur noch neue Punkte.
   withr::local_envvar(c(DURATION = ""))
@@ -665,5 +665,5 @@ test_that("fuehre_fruehlauf_aus: der Chancen-Verlauf bekommt nachts fuenf Minute
                            schlafen = function(s) NULL, lauf = function(...) args <<- list(...),
                            kontingent = function(n, ...) n, marker = tempfile())
   expect_equal(args$loops, 1)
-  expect_equal(args$chancen_budget_s, 300)
+  expect_equal(args$chancen_budget_s, 600)
 })

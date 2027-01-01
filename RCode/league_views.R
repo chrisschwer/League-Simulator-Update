@@ -312,7 +312,8 @@ league_views <- function() {
     )
   )
 
-  # Je Liga eine Verlaufsseite (Issue #184). Die einzige Stelle, an der die
+  # Je Liga eine Verlaufsseite (Issue #184) und eine Chancen-Seite
+  # (Saisonausgaenge im Verlauf). Die einzige Stelle, an der die
   # Namensregel steht: Die Bundesliga heisst "index", ihre Verlaufsseite soll
   # trotzdem einen sprechenden Namen tragen.
   for (key in names(views)) {
@@ -322,12 +323,6 @@ league_views <- function() {
     } else {
       paste0(slug, "-verlauf")
     }
-  }
-
-  # Ligen mit Chancen-Seite (Saisonausgaenge im Verlauf). Die Regionalligen
-  # fehlen: Ihre Zonen haengen an 3. Liga, Aufstiegsspielen und Sperren.
-  for (key in c("bundesliga", "zweite_bundesliga", "dritte_liga",
-                "frauen_bundesliga", "zweite_frauen_bundesliga")) {
     views[[key]]$chancen_slug <- sub("-verlauf$", "-chancen", views[[key]]$verlauf_slug)
   }
 

@@ -216,3 +216,11 @@ test_that("rl_aktuelle_elo: ein gewertetes Spiel laesst die aktuelle ELO stehen 
   expect_gt(elo_regulaer[["B"]], 1500)
   expect_lt(elo_regulaer[["A"]], 1600)
 })
+
+test_that("rl_playoff_keys nennt die Staffeln der Aufstiegsspiele, auch aus der ganzen Registry", {
+  env <- source_module("league_registry", "staffel_zuordnung", "rl_abstiegskopplung", "rl_aufstieg",
+                       "rl_verdrahtung")
+  expect_setequal(env$rl_playoff_keys(names(env$league_registry()), 2026), c("rl_nord", "rl_bayern"))
+  # Unbelegte Saison: niemand, statt eines Fehlers.
+  expect_length(env$rl_playoff_keys(names(env$league_registry()), 1999), 0L)
+})

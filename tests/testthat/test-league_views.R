@@ -299,7 +299,7 @@ test_that("jede Liga traegt einen eigenen verlauf_slug, die Bundesliga bundeslig
   expect_null(views[["rl-aufstieg"]]$verlauf_slug)
 })
 
-test_that("fuenf Ligen tragen einen chancen_slug, die Regionalligen keinen", {
+test_that("jede Liga traegt einen chancen_slug, die Aufstiegsseite keinen", {
   views <- source_module("league_views")$league_views()
   cs <- unlist(lapply(unclass(views), function(v) v$chancen_slug))
 
@@ -308,7 +308,12 @@ test_that("fuenf Ligen tragen einen chancen_slug, die Regionalligen keinen", {
     zweite_bundesliga = "2-bundesliga-chancen",
     dritte_liga = "3-liga-chancen",
     frauen_bundesliga = "frauen-bundesliga-chancen",
-    zweite_frauen_bundesliga = "2-frauen-bundesliga-chancen"
+    zweite_frauen_bundesliga = "2-frauen-bundesliga-chancen",
+    rl_nord = "rl-nord-chancen",
+    rl_nordost = "rl-nordost-chancen",
+    rl_west = "rl-west-chancen",
+    rl_suedwest = "rl-suedwest-chancen",
+    rl_bayern = "rl-bayern-chancen"
   ))
   expect_null(views[["rl-aufstieg"]]$chancen_slug)
 })

@@ -8,9 +8,14 @@
   "Wie sich die Aussichten jedes Vereins seit Saisonstart entwickelt haben. Ganz links ",
   "steht die Prognose vor dem ersten Spiel, ganz rechts die aktuelle. Farbig sind die bis ",
   "zu drei derzeit wahrscheinlichsten Saisonausgänge; gestrichelte Linien führen in ",
-  "weitere Spiele, also Relegation oder Qualifikation. Frühere Werte sind mit dem heutigen ",
+  "weitere Spiele, also Relegation, Qualifikation oder Aufstiegsspiele. Frühere Werte sind mit dem heutigen ",
   "Modell nachgerechnet und können von dem abweichen, was damals hier stand. Die ",
   "Veränderung gilt in Prozentpunkten seit dem vorigen Tag mit Ergebnissen."
+)
+# Nur auf den Seiten der Regionalligen.
+.CHANCEN_LEAD_RL <- paste0(
+  " Die Abstiegsgefahr hängt auch davon ab, wie viele Drittligisten in diese Staffel ",
+  "absteigen; sie kann sich deshalb ohne eigenes Spiel ändern."
 )
 .CHANCEN_HINWEIS <- paste0(
   "Ein Klick auf einen Ausgang in der Legende hebt ihn bei allen Vereinen hervor, ein ",
@@ -37,6 +42,7 @@
   "Europa League" = list(farbe = "orange", strich = FALSE, kurz = "EL"),
   "Conference League Quali" = list(farbe = "conf", strich = TRUE, kurz = "Conf.-Quali"),
   "Aufstieg" = list(farbe = "aufstieg", strich = FALSE, kurz = "Aufstieg"),
+  "Aufstiegsspiele" = list(farbe = "relauf", strich = TRUE, kurz = "Aufst.-Spiele"),
   "Relegation Bundesliga" = list(farbe = "relauf", strich = TRUE, kurz = "Releg. BL"),
   "DFB-Pokal" = list(farbe = "gold", strich = FALSE, kurz = "Pokal"),
   "Mittelfeld" = list(farbe = "grau", strich = FALSE, kurz = "Mittelfeld"),
@@ -320,7 +326,8 @@ render_chancen_page <- function(view, daten, output_dir, now = Sys.time(), mtime
     "<p class=\"eyebrow\">Saisonausgänge im Verlauf</p>\n",
     "<h2>", trimws(paste("Chancen", liga, daten$saison)), "</h2>\n",
     if (begonnen) paste0(
-      "<p class=\"sectionlead\">", .CHANCEN_LEAD, "</p>\n",
+      "<p class=\"sectionlead\">", .CHANCEN_LEAD,
+      if (startsWith(view$slug, "rl-")) .CHANCEN_LEAD_RL, "</p>\n",
       "<p class=\"sectionlead\" id=\"chancen-hinweis\" hidden>", .CHANCEN_HINWEIS, "</p>\n",
       .chancen_legende_html(daten)
     ) else paste0(

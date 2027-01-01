@@ -1,10 +1,12 @@
 #!/usr/bin/env Rscript
 
-# Synthetische Daten fuer die Sichtpruefung der Chancen-Seiten. Drei Staende,
+# Synthetische Daten fuer die Sichtpruefung der Chancen-Seiten. Vier Staende,
 # reproduzierbar (fester Seed):
 #   bundesliga         18 Vereine, 20 Spieltage ueber die Winterpause, vollstaendig
 #   zweite_bundesliga  18 Vereine, 10 Spieltage, aeltere Punkte fehlen noch
 #   dritte_liga        20 Vereine vor dem ersten Spiel
+#   rl_nord            18 Vereine, 12 Spieltage, gekoppelt an eigene Staende von
+#                      2. Bundesliga, 3. Liga und Bayern
 # Die Prognosen kommen aus dem echten /simulate: Der Rust-Server muss laufen
 # (RUST_API_URL, Default http://localhost:8080).
 #
@@ -72,23 +74,26 @@ spieldaten <- function(teams, gespielt, start) {
   fixtures
 }
 
-liga <- function(key, praefix, basis, gespielt, start, budget_s) {
-  view <- unclass(league_views())[[key]]
-  api_id <- league_registry()[[key]]$api_id
-  n <- view$teams
-  teams <- data.frame(TeamID = basis + seq_len(n), ShortText = sprintf("%s%02d", praefix, seq_len(n)),
-                      Name = sprintf("Verein %s%02d", praefix, seq_len(n)),
-                      Promotion = 0, InitialELO = round(stats::rnorm(n, 1500, 100), 1), League = api_id)
-  fixtures <- spieldaten(teams, gespielt, start)
-  spielplan <- transform_data(fixtures, teams)
-  masken <- NULL
-  if (has_promotion_restriction(api_id)) {
-    masken <- list(berechtigung_aus_teamlist(spielplan, teams, api_id))
-  }
-  prognose <- leagueSimulatorRust(spielplan, n = 10000, eligibilityMasks = masken,
-                                  seed = sim_seed(sim_schluessel(spielplan, 10000, list(), masken)))
-  speicher <- chancen_speicher_neu()
-  chancen_hauptlauf_merken(key, fixtures, teams, prognose, 10000, speicher = speicher)
+vereine <- function(key, praefix, basis) {
+  n <- unclass(league_views())[[key]]$teams
+  data.frame(TeamID = basis + seq_len(n), ShortText = sprintf("%s%02d", praefix, seq_len(n)),
+             Name = sprintf("Verein %s%02d", praefix, seq_len(n)),
+             Promotion = 0, InitialELO = round(stats::rnorm(n, 1500, 100), 1),
+             League = league_registry()[[key]]$api_id,
+             Region = rep_len(STAFFELN, n), Erstvertretung_TeamID = "")
+}
+
+hauptlauf <- function(key, spielplan, teams) {
+  e <- liga_sim_eingaben(key, spielplan, teams)
+  liga_prognose_ordnen(leagueSimulatorRust(
+    spielplan, n = 10000, seed = sim_seed(sim_schluessel(spielplan, 10000, e$tormodell, e$masken)),
+    groupOfTeam = e$zuordnung, relegationPlaces = e$plaetze, eligibilityMasks = e$masken,
+    trackedTeams = e$verfolgt, trackedDirectPlaces = e$direktplaetze,
+    trackedPlayoffPlaces = e$playoffplaetze
+  ), e)
+}
+
+seitendaten <- function(key, fixtures, teams, budget_s, speicher) {
   # Jeder Blick auf die Uhr zaehlt eine Sekunde: Das Budget ist hier eine
   # Zahl von Punkten, die Luecken sind damit reproduzierbar.
   uhr <- as.POSIXct("2027-01-01", tz = "UTC")
@@ -103,10 +108,49 @@ liga <- function(key, praefix, basis, gespielt, start, budget_s) {
   chancen_daten(key, list(tabelle = tabelle), Sys.time(), speicher = speicher)
 }
 
+liga <- function(key, praefix, basis, gespielt, start, budget_s) {
+  teams <- vereine(key, praefix, basis)
+  fixtures <- spieldaten(teams, gespielt, start)
+  speicher <- chancen_speicher_neu()
+  chancen_hauptlauf_merken(key, fixtures, teams, hauptlauf(key, transform_data(fixtures, teams), teams),
+                           10000, speicher = speicher)
+  seitendaten(key, fixtures, teams, budget_s, speicher)
+}
+
+# Nord mit allem, woran die Staffel haengt, ein Zyklus wie im Update-Loop. Die
+# Reserve N02 gehoert zu einem Zweitligisten. Der Kreisplan oben kann nur
+# gerade Vereinszahlen, Bayern spielt hier deshalb mit 18.
+regionalliga_nord <- function() {
+  keys <- c("zweite_bundesliga", "dritte_liga", "rl_bayern", "rl_nord")
+  je_liga <- Map(vereine, keys, c("Z", "D", "B", "N"), c(94000, 95000, 96000, 97000))
+  je_liga$rl_bayern <- je_liga$rl_bayern[1:18, ]
+  je_liga$rl_nord$Erstvertretung_TeamID[2] <- as.character(je_liga$zweite_bundesliga$TeamID[
+    which.min(je_liga$zweite_bundesliga$InitialELO)
+  ])
+  teams <- do.call(rbind, unname(je_liga))
+  fixtures <- Map(spieldaten, je_liga, 12, c("2026-08-08", "2026-08-07", "2026-07-25", "2026-08-01"))
+  plaene <- lapply(fixtures, transform_data, teams)
+  ergebnisse <- Map(hauptlauf, keys, plaene, list(teams))
+  elos <- lapply(plaene, rl_aktuelle_elo)
+  ergebnisse$zweite_bundesliga_gesamt <- relegation_spalten(
+    list(zweite_bundesliga = ergebnisse$zweite_bundesliga,
+         dritte_liga = attr(ergebnisse$dritte_liga, "eligible_rank_probabilities")[[1]]), elos
+  )$zweite_bundesliga
+  ergebnisse <- rl_kopplung(ergebnisse, c("rl_bayern", "rl_nord"), elos,
+                            attr(ergebnisse$dritte_liga, "relegation_group_counts"), 2026)
+  speicher <- chancen_speicher_neu()
+  for (key in chancen_reihenfolge(keys, 2026)) {
+    chancen_hauptlauf_merken(key, fixtures[[key]], teams, ergebnisse[[key]], 10000,
+                             speicher = speicher, saison = 2026, ergebnisse = ergebnisse)
+  }
+  seitendaten("rl_nord", fixtures$rl_nord, je_liga$rl_nord, Inf, speicher)
+}
+
 chancen <- list(
   bundesliga = liga("bundesliga", "BL", 91000, 20, "2026-08-22", Inf),
   zweite_bundesliga = liga("zweite_bundesliga", "ZB", 92000, 10, "2026-08-01", 12),
-  dritte_liga = liga("dritte_liga", "DL", 93000, 0, "2026-07-25", Inf)
+  dritte_liga = liga("dritte_liga", "DL", 93000, 0, "2026-07-25", Inf),
+  rl_nord = regionalliga_nord()
 )
 saveRDS(chancen, ziel)
 cat(ziel, "\n", sep = "")

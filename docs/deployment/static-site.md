@@ -2,9 +2,9 @@
 
 After each simulation cycle the scheduler renders twelve prognosis pages (one per
 active league, plus the Regionalliga promotion page, Hingucker der Woche and Methodik) and, for each
-league with league data, one ELO-Verlauf page (`<slug>-verlauf.html`, #184), plus five Chancen
-pages (`<slug>-chancen.html`: three men's and two women's leagues) —
-28 pages in total — into
+league with league data, one ELO-Verlauf page (`<slug>-verlauf.html`, #184), plus one Chancen
+page per league (`<slug>-chancen.html`) —
+33 pages in total — into
 `STATIC_SITE_DIR` (default `ShinyApp/public`, `/app/ShinyApp/public` in the
 container). A plain web server serves that directory — there is no Shiny
 runtime, no `rsconnect`, and no deployment credentials.
@@ -158,7 +158,7 @@ docker compose logs -f scheduler
 
 ```bash
 docker compose ps                                   # fussball-scheduler healthy
-docker run --rm -v fussball-site:/v alpine ls -la /v  # 28 HTML + assets/, owner 1001
+docker run --rm -v fussball-site:/v alpine ls -la /v  # 33 HTML + assets/, owner 1001
 curl -sI https://fussball.example.org/              # 200, Cache-Control: no-cache
 curl -s  https://fussball.example.org/ | grep -c Saisonprognose
 ```
@@ -206,17 +206,27 @@ arguments.
 
 The history is not stored. The scheduler recomputes one simulation per matchday
 date and league and keeps the points in memory, so after the nightly restart it
-starts empty. The 00:30 early run gets up to 300 seconds to refill it, every
+starts empty. The 00:30 early run gets up to 600 seconds to refill it, every
 later round (idle ones included) up to 20 seconds, newest dates first. Until
-then the lines have gaps and the JSON holds `null`. Each round that computed
+then the lines have gaps and the JSON holds `null`. After a deploy during the day
+expect 30 to 40 minutes until all ten leagues are complete. Each round that computed
 something logs one line:
 
 ```
 Chancen-Verlauf: 40 Punkte gerechnet, 0 fehlen noch (3.1 s)
 ```
 
+Regionalliga points also depend on the 2. Bundesliga, the 3. Liga and, for Nord,
+on Bayern, each as of the same date. If one of them has no successful simulation
+yet, only the Regionalliga history pauses:
+
+```
+Chancen-Verlauf: rl_nord ruht: kein Hauptlauf von dritte_liga
+```
+
 If the count of missing points does not fall over several rounds, look for
 `Chancen-Verlauf` errors just above it. Design:
 [spec](../superpowers/specs/2026-12-30-chancen-verlauf-design.md),
-[chart design](../superpowers/specs/2027-01-01-chancen-grafik-design.md) and
+[chart design](../superpowers/specs/2027-01-01-chancen-grafik-design.md),
+[Regionalligen](../superpowers/specs/2027-01-01-chancen-regionalligen-design.md) and
 [ADR 0002](../adr/0002-spieldetails-deterministisch-zur-renderzeit.md).

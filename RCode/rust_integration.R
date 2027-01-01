@@ -150,7 +150,8 @@ simulate_league_rust <- function(schedule, elo_values, team_names,
         paste(tracked_teams[is.na(pos)], collapse = ", ")
       ), call. = FALSE)
     }
-    payload$tracked_teams <- as.integer(pos - 1L)
+    # I(): Ein einzelnes Team muss ein JSON-Array bleiben (auto_unbox).
+    payload$tracked_teams <- I(as.integer(pos - 1L))
     payload$tracked_direct_places <- as.integer(tracked_direct_places)
     if (!is.null(tracked_playoff_places)) {
       payload$tracked_playoff_places <- as.integer(tracked_playoff_places)

@@ -249,7 +249,7 @@ starte_loop <- function(...) {
 
 # Der Kaltstart des Chancen-Verlaufs faellt in den Frueh-Lauf: Nachts wartet
 # niemand, und der Tageslauf desselben Prozesses nutzt die Punkte weiter.
-FRUEHLAUF_CHANCEN_BUDGET_S <- 300
+FRUEHLAUF_CHANCEN_BUDGET_S <- 600
 
 # Der Frueh-Lauf als Ganzes: planen, warten, Marker setzen, Kontingent
 # pruefen, EINEN Zyklus fahren. Fehler (R-Fehler) kosten den Tag nicht.
