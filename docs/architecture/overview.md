@@ -22,7 +22,7 @@ graph TB
     end
     
     subgraph "Presentation Layer"
-        SITE[Static Site<br/>28 HTML pages + assets]
+        SITE[Static Site<br/>33 HTML pages + assets]
         CADDY[Caddy<br/>fussball.csdatascience.de]
     end
     
@@ -85,8 +85,8 @@ Self-contained HTML pages rendered by the scheduler after each
 simulation cycle and served by Caddy — no application server, no Shiny
 runtime. One page per active league (ten since the September 2026 league
 expansion), plus the Regionalliga promotion page, Methodik and one ELO-Verlauf
-page per league (#184), plus the Hingucker der Woche page and five Chancen pages
-(season outcomes over time, `RCode/chancen_verlauf.R`): 28 in total, with two-level navigation grouped by the
+page per league (#184), plus the Hingucker der Woche page and one Chancen page per league
+(season outcomes over time, `RCode/chancen_verlauf.R`): 33 in total, with two-level navigation grouped by the
 registry's `nav_group`. `ShinyApp/app.R` and the Shiny dependency were removed with the
 relaunch; local preview is [`scripts/preview_site.R`](../../scripts/preview_site.R)
 (render + open the printed path in a browser).
@@ -178,7 +178,7 @@ graph LR
 ```mermaid
 graph LR
     A[RDS File] --> B[generate_static_site]
-    B --> C[28 HTML Pages + assets]
+    B --> C[33 HTML Pages + assets]
     C --> D[Caddy]
     D --> E[User Browser]
 ```

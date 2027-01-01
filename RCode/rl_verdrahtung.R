@@ -282,10 +282,11 @@ rl_direktaufstiegsspalten <- function(prognosen, saison) {
 
 #' Die Schluessel der Staffeln, die in dieser Saison die Aufstiegsspiele
 #' bestreiten. Das sagt die Rotation der Saison, keine Liste von Namen hier;
-#' ist die Saison nicht belegt, ist das Ergebnis leer.
-rl_playoff_keys <- function(rl_keys, saison) {
+#' ist die Saison nicht belegt, ist das Ergebnis leer. Ligen ohne Staffel
+#' fallen heraus.
+rl_playoff_keys <- function(keys, saison) {
   playoff <- tryCatch(aufstiegsmodus(saison)$playoff, error = function(e) character(0))
-  Filter(function(k) league_registry()[[k]]$staffel %in% playoff, rl_keys)
+  Filter(function(k) isTRUE(league_registry()[[k]]$staffel %in% playoff), keys)
 }
 
 #' P(S), die Verteilung der dynamischen Aufstiegssperre (#322), aus den

@@ -222,14 +222,17 @@ test_that("dicht liegende Endnamen ueberlappen nicht und behalten ihre Reihenfol
   expect_true(all(diff(sort(gross$y)) >= 13.9))
 })
 
-test_that("jede Zone der fuenf Ligen hat eine eigene Darstellung", {
+test_that("jede Zone der zehn Ligen hat eine eigene Darstellung", {
   gen <- source_module("generate_static_site")
   views <- Filter(function(v) !is.null(v$chancen_slug), unclass(gen$league_views()))
-  expect_length(views, 5L)
+  expect_length(views, 10L)
   for (key in names(views)) {
     v <- views[[key]]
     zonen <- function(p) setdiff(p$labels, c("Aufstieg gesamt", "Abstieg gesamt"))
-    alle <- c(zonen(v$top), "Mittelfeld", zonen(v$bottom))
+    oben <- zonen(v$top)
+    # Nord und Bayern: liga_ausgaenge() fasst beide Spalten zusammen.
+    if (identical(oben, c("Meister", "Aufstieg"))) oben <- "Aufstiegsspiele"
+    alle <- c(oben, "Mittelfeld", zonen(v$bottom))
     stile <- lapply(alle, gen$.chancen_stil, zonen = alle)
     expect_identical(anyDuplicated(vapply(stile, `[[`, "", "klasse")), 0L, info = key)
     expect_identical(anyDuplicated(vapply(stile, `[[`, "", "kurz")), 0L, info = key)
@@ -332,4 +335,21 @@ test_that("Grafik und Werte stehen ohne Skript da, die Bedienung bleibt dann ver
   expect_identical(lengths(gregexpr('<button type="button" class="cgross" hidden', html, fixed = TRUE)), 2L)
   expect_false(grepl("<dialog[^>]* open", html))
   expect_false(grepl("chancen.js", rc_seite(rc_vor_saison()), fixed = TRUE))
+})
+
+test_that("die Aufstiegsspiele sind gestrichelt, denn sie fuehren in weitere Spiele", {
+  gen <- source_module("generate_static_site")
+  stil <- gen$.chancen_stil("Aufstiegsspiele", c("Aufstiegsspiele", "Mittelfeld", "Abstieg"))
+  expect_match(stil$klasse, "strich", fixed = TRUE)
+})
+
+test_that("nur Regionalligen erklaeren, dass die Abstiegsgefahr an der 3. Liga haengt", {
+  gen <- source_module("generate_static_site")
+  u <- chancen_umgebung()
+  u$lauf(chancen_spiele(2))
+  out <- withr::local_tempdir()
+  for (key in c("bundesliga", "rl_west")) {
+    pfad <- gen$render_chancen_page(unclass(gen$league_views())[[key]], u$daten(), out)
+    expect_identical(grepl("wie viele Drittligisten", html_lesen(pfad), fixed = TRUE), key == "rl_west", info = key)
+  }
 })

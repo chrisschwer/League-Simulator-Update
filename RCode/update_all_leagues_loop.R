@@ -117,6 +117,18 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
   # selbst ueberlebt den Aufruf) und der Stand der letzten Seitenerzeugung.
   chancen_keys <- character(0)
   letzte_seite <- NULL
+  # Scheitert das Festhalten, fehlt nur die Chancen-Seite, nicht die Prognose.
+  chancen_merken <- function(key, stand, ergebnisse, runde) {
+    tryCatch(
+      chancen_hauptlauf_merken(key, stand, TeamList, ergebnisse[[key]], n,
+                               saison = saison, ergebnisse = ergebnisse),
+      error = function(e) {
+        message(sprintf("Loop %d: Chancen-Verlauf %s uebersprungen: %s",
+                        runde, key, conditionMessage(e)))
+      }
+    )
+    chancen_keys <<- union(chancen_keys, key) # nolint: assignment_linter.
+  }
   chancen_sammeln <- function(keys, league_data, stand) {
     daten <- lapply(stats::setNames(keys, keys), function(key) {
       tryCatch(chancen_daten(key, league_data[[key]], stand), error = function(e) {
@@ -197,6 +209,9 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
   # deshalb mit genau dieser Zaehlung neu gemischt werden -- die Seite zu
   # ueberspringen waere hier falsch, die Zahlen sind nicht erfunden.
   drittliga_zaehlung <- NULL
+
+  # Die Spieldaten, auf denen die letzte erfolgreiche Simulation jeder Liga beruht.
+  sim_fixtures <- list()
 
   # Kosten einer Runde im ungünstigsten Fall: ein Live-Poll plus ein
   # Vollabruf je Liga. Der Regler rechnet bewusst mit dem Worst Case und
@@ -647,13 +662,10 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
           ))
           eingaben <- liga_sim_eingaben(key, spielplan, TeamList)
 
-          # Ligen mit Chancen-Seite rechnen mit festem Seed aus ihren Eingaben:
-          # Der letzte Punkt des Verlaufs IST diese Prognose, und nach einem
-          # Neustart muss dieselbe herauskommen.
-          seed <- NULL
-          if (!is.null(league_views()[[key]]$chancen_slug)) {
-            seed <- sim_seed(sim_schluessel(spielplan, n, eingaben$tormodell, eingaben$masken))
-          }
+          # Fester Seed aus den Eingaben: Der letzte Punkt des Chancen-Verlaufs
+          # IST diese Prognose, und nach einem Neustart muss dieselbe
+          # herauskommen.
+          seed <- sim_seed(sim_schluessel(spielplan, n, eingaben$tormodell, eingaben$masken))
 
           ergebnisse[[key]] <- liga_prognose_ordnen(leagueSimulatorRust(
             spielplan, n = n, seed = seed,
@@ -667,17 +679,11 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
           ), eingaben)
           beendet[[key]] <- beendet_new[[key]]
 
-          # Grundlage des Chancen-Verlaufs ist genau dieser Lauf. Scheitert das
-          # Festhalten, fehlt nur die Chancen-Seite, nicht die Prognose.
-          if (!is.null(seed)) {
-            tryCatch(
-              chancen_hauptlauf_merken(key, fixtures[[key]], TeamList, ergebnisse[[key]], n),
-              error = function(e) {
-                message(sprintf("Loop %d: Chancen-Verlauf %s uebersprungen: %s",
-                                i, key, conditionMessage(e)))
-              }
-            )
-            chancen_keys <- union(chancen_keys, key)
+          # Grundlage des Chancen-Verlaufs ist genau dieser Lauf. Den
+          # Regionalligen fehlen hier noch die Spalten aus rl_kopplung().
+          sim_fixtures[[key]] <- fixtures[[key]]
+          if (is.null(league_registry()[[key]]$staffel)) {
+            chancen_merken(key, sim_fixtures[[key]], ergebnisse, i)
           }
 
           # Die Zaehlung ueberlebt den Loop (s. oben) -- aber nur, wenn die
@@ -809,6 +815,16 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
           ergebnisse, rl_keys, aktuelle_elos, drittliga_zaehlung, saison,
           meldung = function(text) message(sprintf("Loop %d: %s", i, text))
         )
+        # Nach JEDER Simulation, nicht nur der eigenen: Die Zonen einer Staffel
+        # aendern sich auch mit der 2. Bundesliga, der 3. Liga oder Bayern.
+        # Ohne Abstiegsspalte gibt es weder Ligaseite noch Verlauf.
+        if (simulation_executed) {
+          for (k in chancen_reihenfolge(intersect(rl_keys, names(sim_fixtures)), saison)) {
+            if (!is.null(ergebnisse[[paste0(k, "_abstieg")]])) {
+              chancen_merken(k, sim_fixtures[[k]], ergebnisse, i)
+            }
+          }
+        }
       }
 
       # Regenerate the static site if simulations have been executed OR any

@@ -119,6 +119,10 @@ if (length(args) >= 4) {
 generate_static_site(ergebnisse = ergebnisse, output_dir = output_dir,
                      league_data = league_data, chancen = chancen)
 
+# Die Fixture kennt keine Regionalligen; deren Chancen-Seiten haben hier keine
+# Ligaseite neben sich, sind aber fuer die Sichtpruefung noetig.
+invisible(chancen_seiten_schreiben(chancen[setdiff(names(chancen), names(ergebnisse))], output_dir))
+
 # The Bundesliga view has slug "index" (see RCode/league_views.R), so it
 # renders to output_dir/index.html -- the landing page for the preview.
 index_path <- file.path(output_dir, "index.html")

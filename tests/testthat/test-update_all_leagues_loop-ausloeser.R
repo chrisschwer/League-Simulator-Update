@@ -93,16 +93,13 @@ test_that("unveraenderte Ergebnisse loesen nichts aus, auch in anderer Reihenfol
   expect_length(seeds, n_sims_pro_runde())
 })
 
-test_that("die fuenf Ligen mit Chancen-Seite rechnen mit festem Seed, die Regionalligen ohne", {
+test_that("alle zehn Ligen rechnen mit festem Seed", {
   spiele <- ausloeser_spiele(c("FT", "NS"), c(2L, NA), c(0L, NA))
   erster <- ausloeser_lauf(spiele, spiele)
   zweiter <- ausloeser_lauf(spiele, spiele)
 
-  views <- unclass(source_module("league_views")$league_views())
-  mit_chancen <- vapply(source_module("league_registry")$active_league_keys(),
-                        function(k) !is.null(views[[k]]$chancen_slug), logical(1))
-  expect_equal(sum(mit_chancen), 5L)
-  expect_identical(!is.na(erster), unname(mit_chancen))
+  expect_length(erster, n_sims_pro_runde())
+  expect_false(anyNA(erster))
   # Derselbe Spielstand, ein neuer Lauf: derselbe Seed.
   expect_identical(erster, zweiter)
 })

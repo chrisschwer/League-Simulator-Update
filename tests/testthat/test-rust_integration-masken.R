@@ -86,6 +86,17 @@ test_that("Integration: verfolgte Teams liefern gemeinsame Klassenvektoren (#322
   expect_equal(rel, erg["BBB", 2], tolerance = 1e-12)
 })
 
+test_that("Integration: auch ein einzelnes verfolgtes Team bleibt eine Liste", {
+  env <- skip_if_no_rust(masken_env())
+  erg <- fn(env, "leagueSimulatorRust")(
+    masken_spielplan(), n = 500, numberTeams = 4, trackedTeams = "DDD", trackedDirectPlaces = 2
+  )
+  muster <- attr(erg, "tracked_class_patterns")
+  expect_identical(colnames(muster$classes), "DDD")
+  expect_equal(sum(muster$counts[muster$classes[, "DDD"] == 1L]) / 500, sum(erg["DDD", 3:4]),
+               tolerance = 1e-12)
+})
+
 test_that("Integration: ein Kurzname ausserhalb des Spielplans bricht ab", {
   env <- skip_if_no_rust(masken_env())
   expect_error(

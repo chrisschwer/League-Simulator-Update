@@ -53,7 +53,7 @@ luc_von <- function(l, art) Filter(function(e) e$art == art, l$ereignisse)
 
 luc_ligen <- c("bundesliga", "zweite_bundesliga", "dritte_liga", "frauen_bundesliga", "zweite_frauen_bundesliga")
 
-test_that("die fuenf Ligen halten ihren Hauptlauf fest, die Regionalligen nicht", {
+test_that("ohne Abstiegsspalte halten nur die uebrigen fuenf Ligen ihren Hauptlauf fest", {
   l <- luc_lauf(loops = 1)
   expect_setequal(vapply(luc_von(l, "hauptlauf"), function(e) e$key, ""), luc_ligen)
 })
@@ -147,4 +147,52 @@ test_that("Durchlauf mit echtem Simulator: Seite vollstaendig und im Einklang mi
     expect_equal(reihen$Abstieg[7], abstieg[[t$kuerzel]], tolerance = 1e-4, info = t$kuerzel)
   }
   expect_match(html_lesen(file.path(out, "index.html")), 'href="bundesliga-chancen.html"', fixed = TRUE)
+})
+
+test_that("Durchlauf mit allen Regionalligen: Verlauf im Einklang mit der Ligaseite, auch nach der 3. Liga allein", {
+  skip_if_no_rust(source_module("rust_integration"))
+  out <- withr::local_tempdir()
+  teams <- chancen_rl_teams()
+  teamlist <- withr::local_tempfile(fileext = ".csv")
+  utils::write.table(teams, teamlist, sep = ";", row.names = FALSE, quote = FALSE)
+  stand <- chancen_rl_stand(2, teams)
+  spaeter <- chancen_spiele(3, chancen_rl_ligateams(teams, "dritte_liga"))
+  abrufe <- 0L
+  seiten <- list()
+  uhr <- runden_uhr(takt = 120)
+  stub(update_all_leagues_loop, "retrieveLiveFixtures", uhr$tick(function(...) integer(0)))
+  stub(update_all_leagues_loop, "retrieveResults", function(league, season) {
+    key <- names(.CHANCEN_RL_LIGEN)[match(league, .CHANCEN_RL_LIGEN)]
+    if (is.na(key)) return(NULL)
+    if (key == "dritte_liga") {
+      abrufe <<- abrufe + 1L
+      if (abrufe > 1L) return(spaeter)
+    }
+    stand[[key]]
+  })
+  stub(update_all_leagues_loop, "generate_static_site", function(...) {
+    seiten[[length(seiten) + 1L]] <<- list(...)
+    invisible(character(0))
+  })
+  suppressWarnings(suppressMessages(with_repo_root(update_all_leagues_loop(
+    duration = 0, loops = 2, initial_wait = 0, n = 200, saison = "2026", TeamList_file = teamlist,
+    static_site_dir = out, full_fetch_mindestens_alle = 1, jetzt = uhr$jetzt
+  ))))
+
+  expect_length(seiten, 2L)
+  for (s in seiten) {
+    for (key in grep("^rl_", names(.CHANCEN_RL_LIGEN), value = TRUE)) {
+      abstieg <- s$ergebnisse[[paste0(key, "_abstieg")]]
+      for (t in s$chancen[[key]]$teams) {
+        expect_equal(t$verlauf$Abstieg[5], abstieg[t$kuerzel, "Abstieg"], tolerance = 1e-9,
+                     info = paste(key, t$kuerzel))
+      }
+      expect_length(s$chancen[[key]]$teams, 18L)
+    }
+  }
+  # Runde 2 kennt nur neue Drittliga-Ergebnisse; Nordost rechnet sie ein.
+  nordost <- function(s) lapply(s$chancen$rl_nordost$teams, function(t) t$verlauf$Abstieg[5])
+  expect_false(identical(nordost(seiten[[1]]), nordost(seiten[[2]])))
+  # Nachgerechnet wurde nach Runde 1; geschrieben werden auch die RL-Seiten.
+  expect_true(file.exists(file.path(out, "rl-nord-chancen.html")))
 })
