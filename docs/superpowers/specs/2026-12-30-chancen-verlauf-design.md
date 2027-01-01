@@ -58,6 +58,9 @@ bis zum Saisonstart. „Abstieg gesamt“ und „Aufstieg gesamt“ bleiben auß
 
 ## Seite
 
+> Darstellung seit 01.01.2027 überholt (eine farbige Grafik je Verein, Großansicht):
+> [Entwurf](2027-01-01-chancen-grafik-design.md). Links, Datenblock und Vorsaison gelten weiter.
+
 - `chancen_slug` in `league_views()` für Bundesliga (`bundesliga-chancen`),
   2. Bundesliga, 3. Liga und beide Frauen-Bundesligen (`<slug>-chancen`).
 - Link im Prognoseabschnitt der Ligaseite, Rücklink; die Hauptnavigation wächst

@@ -27,6 +27,7 @@ ShinyApp/public/
 └── assets/
     ├── site.css
     ├── verlauf.js      # draws the ELO-Verlauf chart in the browser (#184)
+    ├── chancen.js      # highlighting and large view on the Chancen pages (charts are drawn in R)
     ├── favicon.svg
     └── fonts/*.woff2
 ```
@@ -207,7 +208,7 @@ The history is not stored. The scheduler recomputes one simulation per matchday
 date and league and keeps the points in memory, so after the nightly restart it
 starts empty. The 00:30 early run gets up to 300 seconds to refill it, every
 later round (idle ones included) up to 20 seconds, newest dates first. Until
-then a sparkline has gaps and the JSON holds `null`. Each round that computed
+then the lines have gaps and the JSON holds `null`. Each round that computed
 something logs one line:
 
 ```
@@ -216,5 +217,6 @@ Chancen-Verlauf: 40 Punkte gerechnet, 0 fehlen noch (3.1 s)
 
 If the count of missing points does not fall over several rounds, look for
 `Chancen-Verlauf` errors just above it. Design:
-[spec](../superpowers/specs/2026-12-30-chancen-verlauf-design.md) and
+[spec](../superpowers/specs/2026-12-30-chancen-verlauf-design.md),
+[chart design](../superpowers/specs/2027-01-01-chancen-grafik-design.md) and
 [ADR 0002](../adr/0002-spieldetails-deterministisch-zur-renderzeit.md).

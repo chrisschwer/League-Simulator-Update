@@ -70,7 +70,8 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `test-league_registry.R` | 42 | frauen-ligen-aktivierung (2 Bl.), league-registry (19 Bl.), n-ligen-entflechtung (3 Bl.), phase5-regionalligen (15 Bl.), rl-zonen-verdrahtung (3 Bl.) |
 | `test-league_views.R` | 20 | frauen-ligen-live (4 Bl.), league-views, phase5-regionalligen (11 Bl.) |
 | `test-rate_limit_takt.R` | 28 | rate-limit-takt |
-| `test-render_chancen.R` | 14 | — (neu 12/2026) |
+| `test-render_chancen.R` | 23 | — (neu 12/2026) |
+| `test-render_chancen-js.R` | 7 | — (neu 01/2027: `assets/chancen.js` in jsdom) |
 | `test-render_helpers.R` | 2 (−1, Stufe 4.4b: reine Existenzprüfung gestrichen, gedeckt durch die zwei Folgeblöcke) | render-helpers-move |
 | `test-render_sections-ausblick.R` | 9 | ausblick-sektion, tbd-termin (1 Bl.) |
 | `test-render_sections-farbskala.R` | 1 | score-matrix-farbskala |

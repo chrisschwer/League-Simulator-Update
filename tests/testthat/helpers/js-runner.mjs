@@ -8,7 +8,8 @@
 // auf stderr, Exit-Status 1. Skriptfehler der Seite landen nicht als Abbruch,
 // sondern im Feld `fehler` (jsdomError), damit die Tests sie pruefen koennen.
 //
-// Szenarien: stale (Veraltet-Hinweis), sort (Ligatabelle), tooltip (Kuerzel), verlauf (ELO-Verlauf).
+// Szenarien: stale (Veraltet-Hinweis), sort (Ligatabelle), tooltip (Kuerzel), verlauf (ELO-Verlauf),
+// chancen (Saisonausgaenge).
 
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
@@ -149,6 +150,53 @@ const szenarien = {
     });
     return { vorher, schritte, api: typeof api, fehler };
   },
+
+  // args: { schritte: [{ art, zone?, id? }, ...] } mit art = legende (Klick) |
+  // legende_rein | legende_raus | zeile_rein (Zeile `zone` in Verein `id`) |
+  // verein_raus | dialogzeile_rein | oeffnen (Knopf) | grafik | name (Klick) |
+  // schliessen | daneben (Klick auf den Dialoghintergrund).
+  chancen({ window, args, fehler }) {
+    const doc = window.document;
+    const verein = (id) => doc.querySelector(`.chancen-verein[data-id="${id}"]`);
+    const feuer = (el, typ, bubbles) => el.dispatchEvent(new window.MouseEvent(typ, { bubbles }));
+    const an = (el) => (el.classList.contains("wahl")
+      ? Array.from(new Set(Array.from(el.querySelectorAll(".zone.an"), (g) => g.dataset.zone))) : []);
+    const zustand = () => ({
+      klein: Object.fromEntries(Array.from(doc.querySelectorAll(".chancen-verein"), (v) =>
+        [v.dataset.id, an(v.querySelector(".chancen-werte"))])),
+      dialog: Object.fromEntries(Array.from(doc.querySelectorAll(".chancen-verein"), (v) =>
+        [v.dataset.id, an(v.querySelector("dialog"))])),
+      gedrueckt: Array.from(doc.querySelectorAll('.chancen-legende [aria-pressed="true"]'), (b) => b.dataset.zone),
+      offen: Array.from(doc.querySelectorAll("dialog[open]"), (d) => d.closest(".chancen-verein").dataset.id),
+      fokus: doc.activeElement ? doc.activeElement.className : null,
+    });
+    const bedienbar = {
+      legende: Array.from(doc.querySelectorAll(".chancen-legende button")).every((b) => !b.disabled),
+      knoepfe: Array.from(doc.querySelectorAll(".cgross")).every((b) => !b.hidden),
+      hinweis: !doc.getElementById("chancen-hinweis").hidden,
+    };
+    const vorher = zustand();
+    const schritte = (args.schritte || []).map((s) => {
+      const knopf = s.zone && doc.querySelector(`.chancen-legende [data-zone="${s.zone}"]`);
+      const v = s.id && verein(s.id);
+      switch (s.art) {
+        case "legende": knopf.click(); break;
+        case "legende_rein": feuer(knopf, "mouseenter", false); break;
+        case "legende_raus": feuer(knopf, "mouseleave", false); break;
+        case "zeile_rein": feuer(v.querySelector(`.chancen-werte li[data-zone="${s.zone}"]`), "mouseover", true); break;
+        case "verein_raus": feuer(v.querySelector(".chancen-werte"), "mouseleave", false); break;
+        case "dialogzeile_rein": feuer(v.querySelector(`dialog li[data-zone="${s.zone}"]`), "mouseover", true); break;
+        case "oeffnen": v.querySelector(".cgross").click(); break;
+        case "grafik": feuer(v.querySelector(".cgrafik.klein"), "click", true); break;
+        case "name": feuer(v.querySelector("h3"), "click", true); break;
+        case "schliessen": v.querySelector(".czu").click(); break;
+        case "daneben": feuer(v.querySelector("dialog"), "click", true); break;
+        default: throw new Error(`unbekannte Aktion: ${s.art}`);
+      }
+      return zustand();
+    });
+    return { bedienbar, vorher, schritte, fehler };
+  },
 };
 
 function main() {
@@ -169,6 +217,15 @@ function main() {
     virtualConsole,
     beforeParse(window) {
       if (args.now !== undefined) window.Date.now = () => args.now;
+      // jsdom kennt das modale Oeffnen nicht in jeder Version.
+      const D = window.HTMLDialogElement.prototype;
+      if (!D.showModal) {
+        D.showModal = function () { this.setAttribute("open", ""); };
+        D.close = function () {
+          this.removeAttribute("open");
+          this.dispatchEvent(new window.Event("close"));
+        };
+      }
     },
   });
   const ergebnis = szenarien[name]({ window: dom.window, args, fehler });

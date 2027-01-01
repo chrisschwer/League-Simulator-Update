@@ -1246,7 +1246,7 @@ render_verlauf_page <- function(view, daten, output_dir, now = Sys.time(),
   invisible(path)
 }
 
-# Copies site.css, verlauf.js, fonts/*.woff2 and favicon.svg from RCode/site_assets into
+# Copies site.css, verlauf.js, chancen.js, fonts/*.woff2 and favicon.svg from RCode/site_assets into
 # <output_dir>/assets. Idempotent: safe to call on every page render.
 .copy_assets <- function(output_dir) {
   assets_dir <- file.path(output_dir, "assets")
@@ -1258,8 +1258,9 @@ render_verlauf_page <- function(view, daten, output_dir, now = Sys.time(),
             overwrite = TRUE)
   file.copy(file.path(src_dir, "favicon.svg"),
             file.path(assets_dir, "favicon.svg"), overwrite = TRUE)
-  file.copy(file.path(src_dir, "verlauf.js"), file.path(assets_dir, "verlauf.js"),
-            overwrite = TRUE)
+  for (skript in c("verlauf.js", "chancen.js")) {
+    file.copy(file.path(src_dir, skript), file.path(assets_dir, skript), overwrite = TRUE)
+  }
 
   font_files <- list.files(file.path(src_dir, "fonts"), pattern = "\\.woff2$",
                            full.names = TRUE)
