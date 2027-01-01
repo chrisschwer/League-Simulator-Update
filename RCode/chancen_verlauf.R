@@ -77,8 +77,9 @@ sim_seed <- function(schluessel) {
 # --- Speicher ----------------------------------------------------------------
 
 # `haupt`:  je Liga der letzte erfolgreiche Hauptlauf (Spieldaten, Prognose,
-#           Zonen, Stichtage). `eigen` sind die Schluessel der Spielstaende dieser
-#           Liga, `schluessel` die der Punkte; verschieden nur bei Regionalligen.
+#           Zonen). `tage` sind ihre eigenen Spieltage und `eigen` die Schluessel
+#           der Spielstaende an deren Abend; `stichtage` und `schluessel` gehoeren
+#           zu den Punkten. Verschieden ist beides nur bei Regionalligen.
 # `punkte`: je Liga Schluessel -> Zonenmatrix (Kuerzel x Zonen).
 # `laeufe`: Prognose und ELO je Spielstand der Ligen, an denen andere haengen:
 #           Schluessel des Spielstands -> list(spielplan, prognose, elo).
@@ -191,23 +192,39 @@ chancen_reihenfolge <- function(keys, saison) {
   if (length(fehlend)) fehlend[1]
 }
 
-# Nummer des Stichtags, auf dessen Stand eine Liga am Abend von `tag` war.
+# Nummer des eigenen Spieltags, auf dessen Stand eine Liga am Abend von `tag` war.
 .cv_index_am <- function(haupt, tag) {
-  if (is.na(tag)) 1L else 1L + sum(haupt$stichtage[-1] <= tag)
+  if (is.na(tag)) 1L else 1L + sum(haupt$tage[-1] <= tag)
+}
+
+# Dasselbe fuer Punkt Nr. `i` der Liga `haupt`, fuer sie selbst oder eine
+# gekoppelte Liga. Der letzte Punkt ist die aktuelle Prognose, sieht also
+# deren neuesten Stand.
+.cv_index_am_punkt <- function(haupt, i, liga = haupt) {
+  if (i == length(haupt$stichtage)) length(liga$eigen) else .cv_index_am(liga, haupt$stichtage[i])
+}
+
+# Stichtage einer Regionalliga: jeder Tag, an dem sie selbst oder eine gekoppelte
+# Liga gespielt hat. Sonst endete die Linie vor dem letzten Spiel mit Einfluss,
+# und dessen Wirkung stuende unter einem zu fruehen Datum. Was vor dem ersten
+# eigenen Spiel geschah, steckt im ersten Punkt danach.
+.cv_stichtage_gekoppelt <- function(haupt, gekoppelt, speicher) {
+  if (length(haupt$tage) == 1L) {
+    return(haupt$tage)
+  }
+  fremd <- unlist(lapply(speicher$haupt[gekoppelt], function(h) h$tage[-1]), use.names = FALSE)
+  c(NA_character_, sort(unique(c(haupt$tage[-1], fremd[fremd > haupt$tage[2]]))))
 }
 
 # Schluessel der RL-Punkte: eigener Stand plus Staende der gekoppelten Ligen am
-# selben Tag. Der letzte Punkt ist die aktuelle Prognose, sieht also deren
-# neuesten Stand.
+# selben Tag.
 .cv_schluessel_gekoppelt <- function(haupt, gekoppelt, speicher) {
-  letzter <- length(haupt$stichtage)
-  vapply(seq_len(letzter), function(i) {
+  vapply(seq_along(haupt$stichtage), function(i) {
     staende <- vapply(gekoppelt, function(k) {
       h <- speicher$haupt[[k]]
-      if (is.null(h)) return("fehlt")
-      h$eigen[if (i == letzter) length(h$eigen) else .cv_index_am(h, haupt$stichtage[i])]
+      if (is.null(h)) "fehlt" else h$eigen[.cv_index_am_punkt(haupt, i, h)]
     }, character(1), USE.NAMES = FALSE)
-    digest::digest(c(haupt$eigen[i], staende), algo = "sha256")
+    digest::digest(c(haupt$eigen[.cv_index_am_punkt(haupt, i)], staende), algo = "sha256")
   }, character(1))
 }
 
@@ -234,7 +251,7 @@ chancen_zonen <- function(key, prognose, ergebnisse = NULL) {
   zonen
 }
 
-# Spielplan und Prognose der Liga auf dem Stand ihres Stichtags Nr. `i`.
+# Spielplan und Prognose der Liga auf dem Stand ihres eigenen Spieltags Nr. `i`.
 .cv_lauf <- function(key, i, speicher) {
   haupt <- speicher$haupt[[key]]
   stand <- haupt$eigen[i]
@@ -242,7 +259,7 @@ chancen_zonen <- function(key, prognose, ergebnisse = NULL) {
   if (!is.null(gemerkt)) {
     return(gemerkt)
   }
-  spielplan <- transform_data(chancen_stand(haupt$fixtures, haupt$stichtage[i]), haupt$teams)
+  spielplan <- transform_data(chancen_stand(haupt$fixtures, haupt$tage[i]), haupt$teams)
   prognose <- haupt$prognose
   if (i < length(haupt$eigen)) {
     e <- liga_sim_eingaben(key, spielplan, haupt$teams)
@@ -255,7 +272,9 @@ chancen_zonen <- function(key, prognose, ergebnisse = NULL) {
     )), e)
   }
   lauf <- list(spielplan = spielplan, prognose = prognose)
-  if (key %in% .cv_gekoppelt("rl_nord", haupt$saison)) {
+  # Andere Punkte brauchen ihn wieder: bei 2. Bundesliga und 3. Liga die der
+  # Regionalligen, bei diesen die Tage, an denen nur die anderen spielten.
+  if (.cv_ist_rl(key) || key %in% c("zweite_bundesliga", "dritte_liga")) {
     speicher$laeufe[[key]][[stand]] <- lauf
   }
   lauf
@@ -292,17 +311,16 @@ chancen_zonen <- function(key, prognose, ergebnisse = NULL) {
 
 .cv_punkt_rechnen <- function(key, i, speicher) {
   haupt <- speicher$haupt[[key]]
-  lauf <- .cv_lauf(key, i, speicher)
+  i_eigen <- .cv_index_am_punkt(haupt, i)
+  lauf <- .cv_lauf(key, i_eigen, speicher)
   prognose <- lauf$prognose
   if (!.cv_ist_rl(key)) {
     return(chancen_zonen(key, prognose))
   }
 
   gekoppelt <- .cv_gekoppelt(key, haupt$saison)
-  letzter <- i == length(haupt$stichtage)
   am_tag <- vapply(stats::setNames(gekoppelt, gekoppelt), function(k) {
-    h <- speicher$haupt[[k]]
-    if (letzter) length(h$stichtage) else .cv_index_am(h, haupt$stichtage[i])
+    .cv_index_am_punkt(haupt, i, speicher$haupt[[k]])
   }, integer(1))
   ergebnisse <- lapply(stats::setNames(gekoppelt, gekoppelt), function(k) {
     .cv_lauf(k, am_tag[[k]], speicher)$prognose
@@ -317,7 +335,7 @@ chancen_zonen <- function(key, prognose, ergebnisse = NULL) {
   gegner <- setdiff(gekoppelt, c("zweite_bundesliga", "dritte_liga"))
   elos <- lapply(stats::setNames(gegner, gegner), function(k) .cv_elo(k, am_tag[[k]], speicher))
   if (length(gegner)) {
-    elos[[key]] <- .cv_elo(key, i, speicher, lauf)
+    elos[[key]] <- .cv_elo(key, i_eigen, speicher, lauf)
   } else if (key %in% rl_playoff_keys(key, haupt$saison)) {
     # Ohne den Gegner gibt es keine Aufstiegswahrscheinlichkeit, aber die Zone
     # liest aus dieser Spalte nur, wer die Aufstiegsspiele bestreitet.
@@ -348,17 +366,19 @@ chancen_hauptlauf_merken <- function(key, fixtures, teams, prognose, n,
                 zonen = chancen_zonen(key, prognose, ergebnisse))
   if (identical(alt[c("fixtures", "teams", "n")], haupt[c("fixtures", "teams", "n")])) {
     # Regionalliga, in deren Umfeld sich etwas getan hat, nicht bei ihr selbst.
-    haupt[c("stichtage", "eigen")] <- alt[c("stichtage", "eigen")]
+    haupt[c("tage", "eigen")] <- alt[c("tage", "eigen")]
   } else {
-    haupt$stichtage <- c(NA_character_, chancen_stichtage(fixtures))
-    haupt$eigen <- vapply(haupt$stichtage, function(tag) {
+    haupt$tage <- c(NA_character_, chancen_stichtage(fixtures))
+    haupt$eigen <- vapply(haupt$tage, function(tag) {
       .cv_punkt_schluessel(fixtures, tag, teams, n)
     }, character(1), USE.NAMES = FALSE)
   }
-  haupt$schluessel <- if (.cv_ist_rl(key)) {
-    .cv_schluessel_gekoppelt(haupt, .cv_gekoppelt(key, saison), speicher)
-  } else {
-    haupt$eigen
+  haupt$stichtage <- haupt$tage
+  haupt$schluessel <- haupt$eigen
+  if (.cv_ist_rl(key)) {
+    gekoppelt <- .cv_gekoppelt(key, saison)
+    haupt$stichtage <- .cv_stichtage_gekoppelt(haupt, gekoppelt, speicher)
+    haupt$schluessel <- .cv_schluessel_gekoppelt(haupt, gekoppelt, speicher)
   }
   speicher$haupt[[key]] <- haupt
 

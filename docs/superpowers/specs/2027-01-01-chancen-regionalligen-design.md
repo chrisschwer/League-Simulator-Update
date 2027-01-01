@@ -26,7 +26,11 @@ erreichen, nicht, sie zu gewinnen.
   `rl_kopplung()` wurden aus dem Loop herausgezogen und werden von beiden benutzt.
   Der Loop fällt bei Fehlern auf einfachere Zahlen zurück; im Verlauf scheitert
   stattdessen der Punkt, weil eine still vereinfachte Zahl dort stehen bliebe.
-- **Stichtage** sind nur Tage, an denen die Staffel selbst gespielt hat.
+- **Stichtage** sind alle Tage mit Ergebnissen in der Staffel oder einer
+  gekoppelten Liga, ab dem ersten eigenen Spiel. Zuerst zählten nur die eigenen
+  Spieltage; dann endete die Linie vor dem letzten Spiel mit Einfluss, und dessen
+  Wirkung stand unter einem zu frühen Datum. Tage ohne eigenes Spiel kosten keine
+  Simulation der Staffel, ihr Lauf wird wiederverwendet.
 - **Der letzte Punkt ist die Zahl der Ligaseite.** Der Loop hält ihn nach der
   Kopplung fest, auch wenn sich nur die 2. Bundesliga oder die 3. Liga bewegt hat.
   Die Regionalligen rechnen dafür mit festem Seed.
@@ -36,7 +40,8 @@ erreichen, nicht, sie zu gewinnen.
 - **Zwischenergebnisse** (Prognose, ELO, Relegation) bleiben je Spielstand im
   Speicher. Jeder Stand der 2. und 3. Liga wird so nur einmal für alle fünf
   Staffeln gerechnet; überholte fallen weg.
-- **Zeitbudget:** Frühlauf 600 statt 300 s, tagsüber weiter 20 s je Runde.
+- **Zeitbudget:** Frühlauf bis zu 1800 statt 300 s, tagsüber weiter 20 s je Runde.
+  Gemessen auf dem Server: rund 0,5 s je Punkt, 499 Punkte am 01.01.2027.
 
 ## Darstellung
 

@@ -206,7 +206,8 @@ arguments.
 
 The history is not stored. The scheduler recomputes one simulation per matchday
 date and league and keeps the points in memory, so after the nightly restart it
-starts empty. The 00:30 early run gets up to 600 seconds to refill it, every
+starts empty. The 00:30 early run gets up to 1800 seconds to refill it (about 0.5 s per
+point: four to five minutes at the winter break, roughly double by May), every
 later round (idle ones included) up to 20 seconds, newest dates first. Until
 then the lines have gaps and the JSON holds `null`. After a deploy during the day
 expect 30 to 40 minutes until all ten leagues are complete. Each round that computed
@@ -217,7 +218,8 @@ Chancen-Verlauf: 40 Punkte gerechnet, 0 fehlen noch (3.1 s)
 ```
 
 Regionalliga points also depend on the 2. Bundesliga, the 3. Liga and, for Nord,
-on Bayern, each as of the same date. If one of them has no successful simulation
+on Bayern, each as of the same date. Every date with results in any of these
+leagues is a point, so a Regionalliga line may end after its own last match. If one of them has no successful simulation
 yet, only the Regionalliga history pauses:
 
 ```

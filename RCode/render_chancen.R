@@ -15,7 +15,8 @@
 # Nur auf den Seiten der Regionalligen.
 .CHANCEN_LEAD_RL <- paste0(
   " Die Abstiegsgefahr hängt auch davon ab, wie viele Drittligisten in diese Staffel ",
-  "absteigen; sie kann sich deshalb ohne eigenes Spiel ändern."
+  "absteigen; sie kann sich deshalb ohne eigenes Spiel ändern. Die Linien laufen daher ",
+  "bis zum letzten Spieltag aller Ligen, die Einfluss haben."
 )
 .CHANCEN_HINWEIS <- paste0(
   "Ein Klick auf einen Ausgang in der Legende hebt ihn bei allen Vereinen hervor, ein ",
