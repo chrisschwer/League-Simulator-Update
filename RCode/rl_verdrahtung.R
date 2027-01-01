@@ -174,7 +174,7 @@ rl_aktuelle_elo <- function(spielplan, tormodell = list(),
 #'
 #' Beide entstehen zusammen: Die Doppelsumme ueber die Prognosen braucht
 #' BEIDE Staffeln, also auch dann, wenn nur eine neu simuliert wurde. Die
-#' Zweikampfquoten kommen aus /match-preview ueber die AKTUELLE ELO -- ein
+#' Zweikampfquoten kommen aus /match-preview/batch ueber die AKTUELLE ELO -- ein
 #' Aufruf von /league-details je Staffel.
 #'
 #' @param prognosen Benannte Liste Staffel -> Platzmatrix des Hauptlaufs,

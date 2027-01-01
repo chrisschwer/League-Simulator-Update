@@ -33,7 +33,7 @@
 # aus rust_integration.R wie das qualifizierte httr::POST() aus
 # league_details.R -- und uebersteht das library(httr), das der Loop beim
 # Sourcen ausfuehrt (empirisch geprueft). Der Fake beantwortet /simulate,
-# /match-preview und /league-details und PROTOKOLLIERT JEDEN PAYLOAD. So
+# /match-preview/batch und /league-details und PROTOKOLLIERT JEDEN PAYLOAD. So
 # wird geprueft, was wirklich ueber die Leitung geht, unabhaengig davon,
 # welche R-Funktion es abschickt.
 #
@@ -58,7 +58,7 @@
 #                   regulaeren Laufs; wer den Malus-Lauf zaehlt, rechnet mit
 #                   Zweitvertretungen, die per -50 sicher absteigen.
 #
-#   /match-preview  Tor-Raten als Funktion der ELO-Differenz. Konstante Raten
+#   /match-preview/batch  Tor-Raten als Funktion der ELO-Differenz. Konstante Raten
 #                   ergaeben ueber Hin- und Rueckspiel exakt 0,5 -- und dann
 #                   waere eine erfundene 50:50-Quote vom Modell nicht zu
 #                   unterscheiden.
@@ -448,13 +448,11 @@ rust_fake <- function(malus_versatz = 0L) {
       return(list(status = 200L, parsed = antwort))
     }
 
-    if (grepl("/match-preview$", url)) {
+    if (grepl("/match-preview/batch$", url)) {
       log$preview[[length(log$preview) + 1L]] <- payload
-      l <- fake_lambda(payload$elo_home, payload$elo_away)
+      l <- Map(fake_lambda, payload$elo_home, payload$elo_away)
       return(list(status = 200L, parsed = list(
-        lambda_home = l[["home"]], lambda_away = l[["away"]],
-        p_home_win = 0.4, p_draw = 0.25, p_away_win = 0.35,
-        score_matrix = list(list(0.25, 0.25), list(0.25, 0.25))
+        lambda_home = lapply(l, `[[`, "home"), lambda_away = lapply(l, `[[`, "away")
       )))
     }
 
@@ -831,11 +829,14 @@ test_that("Nord und Bayern bekommen die Aufstiegsspalte als Doppelsumme ueber di
                 "Ergebnis_rl_bayern_aufstieg")
 })
 
-test_that("die Zweikampfquoten kommen aus /match-preview, fuer jede Paarung in beide Richtungen", {
+test_that("die Zweikampfquoten kommen aus /match-preview/batch, fuer jede Paarung in beide Richtungen", {
   lauf <- standardlauf()
   # 18 x 19 Paarungen, je Hin- und Rueckspiel. Weniger heisst: eine Quote
   # wurde erfunden oder eine Paarung ausgelassen.
-  expect_gte(length(lauf$preview), 2L * 18L * 19L)
+  spiele <- do.call(rbind, lapply(lauf$preview, function(p) {
+    data.frame(heim = p$elo_home, gast = p$elo_away)
+  }))
+  expect_gte(nrow(spiele), 2L * 18L * 19L)
 })
 
 test_that("die Aufstiegsspiele rechnen mit der aktuellen ELO aus /league-details, nicht mit der Start-ELO", {
@@ -1662,7 +1663,7 @@ elo_nord_erwartet <- function(cache, gespielt_bis_runde = BIS_RUNDE) {
 }
 
 # Erweiterter Fake: /league-details antwortet mit vollen Spieldetails.
-# /simulate und /match-preview bleiben beim Basis-Fake, ebenso das Log.
+# /simulate und /match-preview/batch bleiben beim Basis-Fake, ebenso das Log.
 rust_fake_mit_spieldetails <- function() {
   basis <- rust_fake()
   score_matrix <- lapply(seq_len(7), function(i) as.list(rep(1 / 49, 7)))

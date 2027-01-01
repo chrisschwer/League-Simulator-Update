@@ -520,6 +520,47 @@ match_preview_rust <- function(elo_home, elo_away, home_advantage = NULL,
   )
 }
 
+#' Tor-Raten vieler virtueller Spiele in EINEM Aufruf (/match-preview/batch).
+#'
+#' @param elo_home,elo_away Gleich lange ELO-Vektoren; Spiel i ist
+#'   elo_home[i] gegen elo_away[i].
+#' @param tore_slope,tore_intercept Wie in match_preview_rust().
+#' @return list(lambda_home, lambda_away) in der Reihenfolge der Eingabe.
+match_preview_batch_rust <- function(elo_home, elo_away, tore_slope = NULL,
+                                     tore_intercept = NULL) {
+  # I(): Ein einzelnes Spiel muss ein JSON-Array bleiben (auto_unbox).
+  payload <- list(
+    elo_home = I(as.numeric(elo_home)),
+    elo_away = I(as.numeric(elo_away))
+  )
+  if (!is.null(tore_slope)) payload$tore_slope <- as.numeric(tore_slope)
+  if (!is.null(tore_intercept)) payload$tore_intercept <- as.numeric(tore_intercept)
+
+  response <- POST(
+    paste0(RUST_API_URL, "/match-preview/batch"),
+    body = toJSON(payload, auto_unbox = TRUE, null = "null", digits = NA),
+    content_type_json(),
+    accept_json()
+  )
+  if (status_code(response) != 200) {
+    stop(sprintf(
+      "match_preview_batch_rust: /match-preview/batch antwortete mit Status %d: %s",
+      status_code(response), content(response, "text")
+    ), call. = FALSE)
+  }
+
+  result <- content(response, "parsed")
+  raten <- list(lambda_home = as.numeric(unlist(result$lambda_home)),
+                lambda_away = as.numeric(unlist(result$lambda_away)))
+  if (any(lengths(raten) != length(elo_home))) {
+    stop(sprintf(
+      "match_preview_batch_rust: %d Spiele angefragt, aber %d/%d Raten erhalten",
+      length(elo_home), length(raten$lambda_home), length(raten$lambda_away)
+    ), call. = FALSE)
+  }
+  raten
+}
+
 #' Tor-Raten aller Paarungen zweier Staffeln fuer die Aufstiegsspiele.
 #'
 #' @param elo_a Benannter ELO-Vektor der Staffel A (Hinspiel zu Hause).
@@ -540,51 +581,41 @@ zweikampf_paarungen_rust <- function(elo_a, elo_b, tore_slope = NULL,
     )
   }
 
-  zeilen <- vector("list", length(elo_a) * length(elo_b))
-  k <- 0L
-
-  for (a in names(elo_a)) {
-    for (b in names(elo_b)) {
-      # Hinspiel: A hat Heimrecht. Rueckspiel: B hat Heimrecht.
-      hin <- match_preview_rust(elo_a[[a]], elo_b[[b]],
-                                tore_slope = tore_slope,
-                                tore_intercept = tore_intercept)
-      rueck <- match_preview_rust(elo_b[[b]], elo_a[[a]],
-                                  tore_slope = tore_slope,
-                                  tore_intercept = tore_intercept)
-
-      hin_a <- hin$lambda_home
-      hin_b <- hin$lambda_away
-      rueck_a <- rueck$lambda_away
-      rueck_b <- rueck$lambda_home
-
-      # WARUM DIE NEUTRALE RATE NICHT ABGEFRAGT WIRD: Der Heimvorteil geht
-      # im Modell additiv auf lambda ein, mit vertauschtem Vorzeichen fuer
-      # den Gast. Ueber Hin- und Rueckspiel hebt er sich deshalb exakt auf:
-      # hin + rueck = 2 * neutral. Das ist keine Modellannahme, die hier
-      # nachgebaut wuerde, sondern eine ARITHMETISCHE Identitaet auf den
-      # beiden bereits gelieferten Werten -- die Integrationstests pruefen
-      # sie ausdruecklich. Ein dritter Aufruf je Paarung wuerde denselben
-      # Wert noch einmal holen: Bei 18 x 19 Teams sind das 342 statt 513
-      # HTTP-Aufrufe je Zyklus, fuer eine Simulation, die selbst 42 ms
-      # dauert.
-      #
-      # Weiter gehende Abkuerzungen (etwa eine Interpolation ueber die
-      # ELO-Differenz) waeren NICHT erlaubt: Sie braeuchten die Annahme,
-      # lambda sei linear in ELO, und die gehoert in den Rust-Server.
-      neutral_a <- (hin_a + rueck_a) / 2
-      neutral_b <- (hin_b + rueck_b) / 2
-
-      k <- k + 1L
-      zeilen[[k]] <- data.frame(
-        a = a, b = b,
-        hin_a = hin_a, hin_b = hin_b,
-        rueck_a = rueck_a, rueck_b = rueck_b,
-        neutral_a = neutral_a, neutral_b = neutral_b,
-        stringsAsFactors = FALSE
-      )
-    }
+  # Alle Paarungen, B laeuft innen. Hinspiel: A hat Heimrecht. Rueckspiel: B
+  # hat Heimrecht. Beide Richtungen gehen in einem Aufruf an den Server.
+  a <- rep(names(elo_a), each = length(elo_b))
+  b <- rep(names(elo_b), times = length(elo_a))
+  if (length(a) == 0L) {
+    return(NULL)
   }
+  staerke_a <- rep(as.numeric(elo_a), each = length(elo_b))
+  staerke_b <- rep(as.numeric(elo_b), times = length(elo_a))
+  raten <- match_preview_batch_rust(c(staerke_a, staerke_b), c(staerke_b, staerke_a),
+                                    tore_slope = tore_slope,
+                                    tore_intercept = tore_intercept)
+  hin <- seq_along(a)
+  rueck <- length(a) + hin
 
-  do.call(rbind, zeilen)
+  hin_a <- raten$lambda_home[hin]
+  hin_b <- raten$lambda_away[hin]
+  rueck_a <- raten$lambda_away[rueck]
+  rueck_b <- raten$lambda_home[rueck]
+
+  # WARUM DIE NEUTRALE RATE NICHT ABGEFRAGT WIRD: Der Heimvorteil geht im
+  # Modell additiv auf lambda ein, mit vertauschtem Vorzeichen fuer den Gast.
+  # Ueber Hin- und Rueckspiel hebt er sich deshalb exakt auf: hin + rueck =
+  # 2 * neutral. Das ist keine Modellannahme, die hier nachgebaut wuerde,
+  # sondern eine ARITHMETISCHE Identitaet auf den beiden bereits gelieferten
+  # Werten -- die Integrationstests pruefen sie ausdruecklich.
+  #
+  # Weiter gehende Abkuerzungen (etwa eine Interpolation ueber die
+  # ELO-Differenz) waeren NICHT erlaubt: Sie braeuchten die Annahme, lambda sei
+  # linear in ELO, und die gehoert in den Rust-Server.
+  data.frame(
+    a = a, b = b,
+    hin_a = hin_a, hin_b = hin_b,
+    rueck_a = rueck_a, rueck_b = rueck_b,
+    neutral_a = (hin_a + rueck_a) / 2, neutral_b = (hin_b + rueck_b) / 2,
+    stringsAsFactors = FALSE
+  )
 }

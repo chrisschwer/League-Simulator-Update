@@ -820,7 +820,7 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
       # Bundesliga 16. gegen 2. Bundesliga 3. und 2. Bundesliga 16. gegen
       # 3. Liga 3. (RCode/relegation_2bl.R). Eine Rechnung auf vorhandenen
       # Ergebnissen, keine weitere /simulate-Anfrage -- aber mehrere hundert
-      # /match-preview-Aufrufe fuer die Tor-Raten. Deshalb nur, wenn eine der
+      # Zweikampfquoten. Deshalb nur, wenn eine der
       # drei Ligen diese Runde neu simuliert wurde; sonst aendert sich an der
       # Rechnung nichts.
       #

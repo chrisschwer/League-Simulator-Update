@@ -275,3 +275,59 @@ test_that("Integration: leagueSimulatorRust liefert bei gleichem Seed dieselbe P
   expect_identical(a, b)
   expect_false(identical(a, c))
 })
+
+test_that("zweikampf_paarungen_rust fragt alle Hin- und Rueckspiele in einem Aufruf ab", {
+  env <- source_module("rust_integration")
+  anfragen <- list()
+  env$POST <- function(url, body, ...) {
+    anfragen[[length(anfragen) + 1L]] <<- list(url = url, body = jsonlite::fromJSON(as.character(body)))
+    url
+  }
+  env$status_code <- function(...) 200L
+  env$content <- function(...) {
+    p <- anfragen[[length(anfragen)]]$body
+    list(lambda_home = as.list(p$elo_home / 1000), lambda_away = as.list(p$elo_away / 1000))
+  }
+
+  pa <- env$zweikampf_paarungen_rust(c(A = 1500, B = 1400), c(C = 1600, D = 1300, E = 1200),
+                                     tore_slope = 0.002)
+  expect_length(anfragen, 1L)
+  expect_match(anfragen[[1]]$url, "/match-preview/batch$")
+  expect_setequal(names(anfragen[[1]]$body), c("elo_home", "elo_away", "tore_slope"))
+  expect_length(anfragen[[1]]$body$elo_home, 12L)
+  expect_identical(paste0(pa$a, pa$b), c("AC", "AD", "AE", "BC", "BD", "BE"))
+  # Die Attrappe gibt jedem Team ELO/1000 Tore, gleich ob Heim oder Gast.
+  expect_equal(pa$hin_a, c(1.5, 1.5, 1.5, 1.4, 1.4, 1.4))
+  expect_equal(pa$rueck_a, pa$hin_a)
+  expect_equal(pa$hin_b, c(1.6, 1.3, 1.2, 1.6, 1.3, 1.2))
+  expect_equal(pa$rueck_b, pa$hin_b)
+
+  # Ein einzelnes Duell bleibt im JSON eine Liste.
+  env$zweikampf_paarungen_rust(c(A = 1500), c(C = 1600))
+  expect_identical(anfragen[[2]]$body$elo_home, c(1500L, 1600L))
+})
+
+test_that("match_preview_batch_rust schickt auch ein einzelnes Spiel als Liste und prueft die Laenge", {
+  env <- source_module("rust_integration")
+  env$POST <- function(url, body, ...) as.character(body)
+  env$status_code <- function(...) 200L
+  env$content <- function(x, ...) {
+    expect_match(x, '"elo_home":[1500]', fixed = TRUE)
+    list(lambda_home = list(1.5, 1.5), lambda_away = list(1.1, 1.1))
+  }
+  expect_error(env$match_preview_batch_rust(1500, 1400), "1 Spiele angefragt")
+})
+
+test_that("Integration: die gebuendelten Raten sind die der Einzelaufrufe", {
+  env <- skip_if_no_rust(source_module("rust_integration"))
+  heim <- c(1500, 1400, 3000)
+  gast <- c(1400, 1712.5, 1000)
+  for (modell in list(list(), list(tore_slope = 0.0024058833, tore_intercept = 1.6527603153))) {
+    batch <- do.call(env$match_preview_batch_rust, c(list(heim, gast), modell))
+    for (i in seq_along(heim)) {
+      einzeln <- do.call(env$match_preview_rust, c(list(heim[i], gast[i]), modell))
+      expect_equal(batch$lambda_home[i], einzeln$lambda_home, tolerance = 1e-12)
+      expect_equal(batch$lambda_away[i], einzeln$lambda_away, tolerance = 1e-12)
+    }
+  }
+})

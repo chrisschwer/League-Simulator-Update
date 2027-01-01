@@ -91,7 +91,7 @@ Seit Stufe 2 erzwingt `test-waechter-teststruktur.R` die Regel.
 | `test-rl_aufstieg-verzicht.R` | 5 | aufstiegsverzicht (erster Berechtigter, Direktstaffeln, Aufstiegsspiele) |
 | `test-rl_sperre.R` | 13 | dynamische Aufstiegssperre (#322): Verteilung der gesperrten Reserven, Mischung, gemeinsame Doppelsumme |
 | `test-rust_integration-masken.R` | 5 | eligibility-masks, verfolgte Teams (Server-Integration, ADR 0009, #322) |
-| `test-rust_integration.R` | 4 | home-advantage-single-source, league-registry (1 Bl.), tormodell-rust-durchreichung |
+| `test-rust_integration.R` | 7 | home-advantage-single-source, league-registry (1 Bl.), tormodell-rust-durchreichung |
 | `test-saisonausgaenge.R` | 11 | hingucker (10 Bl., `liga_ausgaenge`), dazu ein neuer |
 | `test-scripts-chancen_fixture.R` | 1 | — (neu 12/2026) |
 | `test-scripts-preview_site.R` | 6 | frauen-ligen-live (1 Bl.), preview-site |
