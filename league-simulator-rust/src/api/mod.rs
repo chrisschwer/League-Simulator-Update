@@ -19,6 +19,7 @@ pub fn create_router() -> Router {
         .route("/simulate/batch", post(handlers::simulate_batch))
         .route("/league-details", post(handlers::league_details))
         .route("/match-preview", post(handlers::match_preview))
+        .route("/match-preview/batch", post(handlers::match_preview_batch))
         // Payloads are ~306 fixture rows (<100 KB); 2 MB is generous headroom.
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
 }

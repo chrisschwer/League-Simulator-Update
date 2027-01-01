@@ -70,6 +70,23 @@ fn poisson_pmf(lambda: f64) -> Vec<f64> {
     pmf
 }
 
+/// Goal rates (home, away) of a single match.
+///
+/// Same goal model as simulate_match (simulation/match_sim.rs).
+pub fn goal_rates(
+    elo_home: f64,
+    elo_away: f64,
+    home_advantage: f64,
+    tore_slope: f64,
+    tore_intercept: f64,
+) -> (f64, f64) {
+    let elo_delta = elo_home + home_advantage - elo_away;
+    (
+        (elo_delta * tore_slope + tore_intercept).max(0.001),
+        ((-elo_delta) * tore_slope + tore_intercept).max(0.001),
+    )
+}
+
 /// Exact 1/X/2 probabilities and scoreline grid from the Poisson goal model.
 pub fn match_probabilities(
     elo_home: f64,
@@ -79,10 +96,13 @@ pub fn match_probabilities(
     tore_intercept: f64,
     max_goals: usize,
 ) -> MatchProbabilities {
-    // Same goal model as simulate_match (simulation/match_sim.rs).
-    let elo_delta = elo_home + home_advantage - elo_away;
-    let lambda_home = (elo_delta * tore_slope + tore_intercept).max(0.001);
-    let lambda_away = ((-elo_delta) * tore_slope + tore_intercept).max(0.001);
+    let (lambda_home, lambda_away) = goal_rates(
+        elo_home,
+        elo_away,
+        home_advantage,
+        tore_slope,
+        tore_intercept,
+    );
 
     let pmf_home = poisson_pmf(lambda_home);
     let pmf_away = poisson_pmf(lambda_away);

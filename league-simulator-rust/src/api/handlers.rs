@@ -758,6 +758,68 @@ pub async fn match_preview(
     }))
 }
 
+/// Viele virtuelle Spiele auf einmal, nur die Tor-Raten: Spiel i ist
+/// `elo_home[i]` gegen `elo_away[i]`. Ein Zweikampf zweier Staffeln braucht
+/// mehrere hundert Spiele; einzeln abgefragt kostete das HTTP-Aufrufe im
+/// Sekundenbereich.
+#[derive(Deserialize)]
+pub struct MatchPreviewBatchRequest {
+    elo_home: Vec<f64>,
+    elo_away: Vec<f64>,
+
+    /// Gelten fuer alle Spiele; Defaults wie in `MatchPreviewRequest`.
+    home_advantage: Option<f64>,
+    tore_slope: Option<f64>,
+    tore_intercept: Option<f64>,
+}
+
+/// Tor-Raten in der Reihenfolge der Anfrage.
+#[derive(Serialize)]
+pub struct MatchPreviewBatchResponse {
+    lambda_home: Vec<f64>,
+    lambda_away: Vec<f64>,
+}
+
+pub async fn match_preview_batch(
+    Json(payload): Json<MatchPreviewBatchRequest>,
+) -> Result<Json<MatchPreviewBatchResponse>, (StatusCode, String)> {
+    if payload.elo_home.is_empty() || payload.elo_home.len() != payload.elo_away.len() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!(
+                "elo_home and elo_away must be non-empty and of equal length, got {} and {}",
+                payload.elo_home.len(),
+                payload.elo_away.len()
+            ),
+        ));
+    }
+
+    let defaults = SimulationParams::default();
+    let home_advantage = payload.home_advantage.unwrap_or(defaults.home_advantage);
+    let tore_slope = payload.tore_slope.unwrap_or(defaults.tore_slope);
+    let tore_intercept = payload.tore_intercept.unwrap_or(defaults.tore_intercept);
+
+    let (lambda_home, lambda_away) = payload
+        .elo_home
+        .iter()
+        .zip(&payload.elo_away)
+        .map(|(&heim, &gast)| {
+            crate::league_details::goal_rates(
+                heim,
+                gast,
+                home_advantage,
+                tore_slope,
+                tore_intercept,
+            )
+        })
+        .unzip();
+
+    Ok(Json(MatchPreviewBatchResponse {
+        lambda_home,
+        lambda_away,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     //! Unit-Tests fuer `impl From<&SimulateRequest> for SimulationParams`.

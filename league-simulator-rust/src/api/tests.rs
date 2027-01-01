@@ -1119,6 +1119,63 @@ async fn match_preview_rejects_missing_elo() {
     );
 }
 
+// --- /match-preview/batch: die Tor-Raten vieler Paarungen in einem Aufruf ----
+
+fn post_match_preview_batch_json(payload: Value) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/match-preview/batch")
+        .header("content-type", "application/json")
+        .body(Body::from(payload.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn match_preview_batch_agrees_with_single_calls_in_order() {
+    // Paarung 3 trifft die Untergrenze 0.001 der Gast-Rate.
+    let heim = [1500.0, 1400.0, 3000.0, 1712.5];
+    let gast = [1400.0, 1500.0, 1000.0, 1712.5];
+    let modelle = [
+        json!({}),
+        json!({ "tore_slope": 0.0024058833, "tore_intercept": 1.6527603153 }),
+        json!({ "home_advantage": 0.0 }),
+    ];
+    for modell in modelle {
+        let mut anfrage = modell.clone();
+        anfrage["elo_home"] = json!(heim);
+        anfrage["elo_away"] = json!(gast);
+        let (status, batch) = send(post_match_preview_batch_json(anfrage)).await;
+        assert_eq!(status, StatusCode::OK, "Body: {batch}");
+        assert_eq!(batch["lambda_home"].as_array().unwrap().len(), heim.len());
+        assert_eq!(batch["lambda_away"].as_array().unwrap().len(), heim.len());
+
+        for i in 0..heim.len() {
+            let mut einzeln = modell.clone();
+            einzeln["elo_home"] = json!(heim[i]);
+            einzeln["elo_away"] = json!(gast[i]);
+            let (_, erwartet) = send(post_match_preview_json(einzeln)).await;
+            for feld in ["lambda_home", "lambda_away"] {
+                assert_eq!(batch[feld][i], erwartet[feld], "{feld}, Paarung {i}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn match_preview_batch_rejects_unequal_or_empty_lists() {
+    for (heim, gast) in [
+        (json!([1500.0, 1400.0]), json!([1400.0])),
+        (json!([]), json!([])),
+    ] {
+        let (status, body) = send(post_match_preview_batch_json(json!({
+            "elo_home": heim,
+            "elo_away": gast
+        })))
+        .await;
+        assert_bad_request(status, &body, "elo_home and elo_away must be");
+    }
+}
+
 // --- eligible_rank_probabilities: Rang unter den Berechtigten je Maske ------
 //
 // Aufstiegsberechtigung (ADR 0009): Zu jeder Maske zaehlt die Engine auf
