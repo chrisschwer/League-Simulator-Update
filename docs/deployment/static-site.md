@@ -206,7 +206,7 @@ arguments.
 
 The history is not stored. The scheduler recomputes one simulation per matchday
 date and league and keeps the points in memory, so after the nightly restart it
-starts empty. The 00:30 early run gets up to 1800 seconds to refill it (about 0.5 s per
+starts empty. The 00:30 early run gets up to 3600 seconds to refill it (about 0.5 s per
 point: four to five minutes at the winter break, roughly double by May), every
 later round (idle ones included) up to 20 seconds, newest dates first. Until
 then the lines have gaps and the JSON holds `null`. After a deploy during the day

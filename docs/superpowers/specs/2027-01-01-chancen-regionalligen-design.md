@@ -40,7 +40,7 @@ erreichen, nicht, sie zu gewinnen.
 - **Zwischenergebnisse** (Prognose, ELO, Relegation) bleiben je Spielstand im
   Speicher. Jeder Stand der 2. und 3. Liga wird so nur einmal für alle fünf
   Staffeln gerechnet; überholte fallen weg.
-- **Zeitbudget:** Frühlauf bis zu 1800 statt 300 s, tagsüber weiter 20 s je Runde.
+- **Zeitbudget:** Frühlauf bis zu 3600 statt 300 s, tagsüber weiter 20 s je Runde.
   Gemessen auf dem Server: rund 0,5 s je Punkt, 499 Punkte am 01.01.2027.
 
 ## Darstellung
