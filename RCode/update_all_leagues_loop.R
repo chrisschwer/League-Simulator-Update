@@ -159,6 +159,7 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
   source("RCode/rl_verdrahtung.R")
   source("RCode/relegation_2bl.R")
   source("RCode/rl_sperre.R")
+  source("RCode/liga_simulation.R")
   source("RCode/chancen_verlauf.R")
 
   # Die Ligen dieses Laufs. Reihenfolge = Registry-Reihenfolge und damit
@@ -632,13 +633,6 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
       # gegen die Umgebung dieser Funktion.
       simuliert <- character(0)
 
-      # Reserven mit Erstmannschaft in der 2. Bundesliga (#322): Ob sie
-      # aufsteigen duerfen, haengt am Abstieg ihrer Erstmannschaft. Leer, wo
-      # die TeamList die Spalten nicht traegt -- dann bleibt alles wie bisher.
-      erst_zuordnung <- erstvertretungen_zweite_liga(
-        TeamList, liga_ids[["zweite_bundesliga"]]
-      )
-
       for (key in sim_keys) {
         if (!(i == 1 || !setequal(beendet[[key]], beendet_new[[key]]))) {
           next
@@ -651,116 +645,26 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
             "Loop %d: Simulating %s with %d simulations (Rust engine)",
             i, league_name(liga_ids[[key]]), n
           ))
-          # Nur die 3. Liga sendet die Staffel-Zuordnung: Sie ist die einzige
-          # Liga, deren Absteiger sich auf mehrere Staffeln verteilen. Beide
-          # Felder gehoeren zusammen; simulate_league_rust() laesst sie weg,
-          # wenn ein Team keine Stammregion hat -- dann bleibt die
-          # Auszaehlung aus, statt eine Staffel zu erfinden.
-          zuordnung <- NULL
-          plaetze <- NULL
-          if (identical(key, "dritte_liga")) {
-            zuordnung <- rl_group_of_team(spielplan, TeamList)
-            plaetze <- rl_relegation_places(liga_ids[[key]])
-          }
-
-          # Tormodell je Wechselgemeinschaft (ADR 0004, Issue #205): leere
-          # Liste fuer die Herren-Ligen, damit der Rust-Server seine Defaults
-          # behaelt (ADR 0002); nur die Frauen-Ligen (82, 1034) weichen ab.
-          # Eine Quelle fuer den Lauf dieser Liga, in dem auch die
-          # Aufstiegsmasken mitlaufen.
-          tormodell <- goal_model_args(liga_ids[[key]])
-
-          # Ligen mit Aufstiegssperre fuer Zweitvertretungen (3. Liga,
-          # 2. Frauen-Bundesliga; Registry: has_promotion_restriction())
-          # bekommen im SELBEN Lauf eine Maske der Aufstiegsberechtigten.
-          # Die Engine zaehlt dann auf derselben Abschlusstabelle den Rang
-          # unter den Berechtigten -- das loest den frueheren zweiten Lauf
-          # mit -50-Malus ab (ADR 0009) und schliesst die Unschaerfe aus, dass
-          # Haupt- und Aufstiegstabelle aus zwei Zufallslaeufen stammen.
-          # WELCHE Teams nicht berechtigt sind, sagt die TeamList
-          # (Promotion < 0, Aufstiegsverzicht; berechtigung_aus_teamlist()),
-          # nicht das Endzeichen des Kurznamens (Issue #196, ADR 0007).
-          masken <- NULL
-          sperrbar <- NULL
-          abstieg_eigen <- FALSE
-          if (has_promotion_restriction(liga_ids[[key]])) {
-            masken <- list(berechtigung_aus_teamlist(spielplan, TeamList,
-                                                     liga_ids[[key]]))
-          } else if (!is.null(league_registry()[[key]]$staffel)) {
-            # Regionalligen: nur der Aufstiegsverzicht (#320). Die
-            # Zweitvertretungs-Sperre gilt dort nicht (ADR 0008, Nachtrag
-            # 2026-10-17: keine Erstvertretung spielt in der 3. Liga). Eine
-            # Maske nur, wenn jemand verzichtet -- sonst bleibt der Lauf wie
-            # er war, und die Seite zeigt P(Aufstieg) = P(Meister).
-            berechtigt <- berechtigung_aus_teamlist(spielplan, TeamList,
-                                                    liga_ids[[key]],
-                                                    mit_sperre = FALSE)
-            if (!all(berechtigt)) {
-              masken <- list(berechtigt)
-            }
-
-            # Dynamische Sperre (#322): Reserven, deren Erstmannschaft in der
-            # 2. Bundesliga spielt. Die Engine wertet dieselbe Tabelle unter
-            # ALLEN 2^k Sperr-Kombinationen aus; welche Kombination wie
-            # wahrscheinlich ist, mischt der RL-Block unten (rl_sperre.R).
-            # Dieselben Masken tragen die Abstiegsfolge der Sperre (#331):
-            # Verzichtet zusaetzlich jemand, bekommt der Abstieg einen
-            # zweiten Satz ohne Verzichts-Basis (sperr_masken_beide()).
-            kurznamen <- names(spielplan)[5:ncol(spielplan)]
-            sperrbar <- sperrbare_reserven(erst_zuordnung, kurznamen, liga_ids[[key]])
-            if (nrow(sperrbar) > 0L) {
-              if (nrow(sperrbar) > 8L) {
-                stop("mehr als 8 sperrbare Reserven in einer Staffel: ",
-                     paste(sperrbar$reserve, collapse = ", "))
-              }
-              beide <- sperr_masken_beide(berechtigt, kurznamen, sperrbar$reserve)
-              masken <- beide$masken
-              abstieg_eigen <- beide$abstieg_eigen
-            } else {
-              sperrbar <- NULL
-            }
-          }
-
-          # Die 2. Bundesliga zaehlt zusaetzlich, in welcher Klasse die
-          # Erstmannschaften der Reserven gemeinsam enden (direkter Abstieg,
-          # Relegationsplatz, sonst) -- Grundlage von P(S).
-          verfolgt <- NULL
-          if (identical(key, "zweite_bundesliga") && nrow(erst_zuordnung) > 0L) {
-            verfolgt <- unique(erst_zuordnung$erst[
-              erst_zuordnung$erst %in% names(spielplan)[5:ncol(spielplan)]
-            ])
-            if (length(verfolgt) == 0L) verfolgt <- NULL
-          }
+          eingaben <- liga_sim_eingaben(key, spielplan, TeamList)
 
           # Ligen mit Chancen-Seite rechnen mit festem Seed aus ihren Eingaben:
           # Der letzte Punkt des Verlaufs IST diese Prognose, und nach einem
           # Neustart muss dieselbe herauskommen.
           seed <- NULL
           if (!is.null(league_views()[[key]]$chancen_slug)) {
-            seed <- sim_seed(sim_schluessel(spielplan, n, tormodell, masken))
+            seed <- sim_seed(sim_schluessel(spielplan, n, eingaben$tormodell, eingaben$masken))
           }
 
-          ergebnisse[[key]] <- leagueSimulatorRust(
+          ergebnisse[[key]] <- liga_prognose_ordnen(leagueSimulatorRust(
             spielplan, n = n, seed = seed,
-            groupOfTeam = zuordnung, relegationPlaces = plaetze,
-            toreSlope = tormodell$tore_slope, toreIntercept = tormodell$tore_intercept,
-            eligibilityMasks = masken,
-            trackedTeams = verfolgt,
-            trackedDirectPlaces = if (is.null(verfolgt)) NULL else rl_relegation_places(liga_ids[[key]]),
-            trackedPlayoffPlaces = if (is.null(verfolgt)) NULL else 1L
-          )
-          if (!is.null(sperrbar)) {
-            # Aufstiegs- und Abstiegsmasken auseinandernehmen (#331); ohne
-            # Verzicht sind es dieselben 2^k Matrizen.
-            ergebnisse[[key]] <- sperr_masken_trennen(
-              ergebnisse[[key]], nrow(sperrbar), abstieg_eigen
-            )
-            # Welche Reserven in welcher Reihenfolge hinter den Masken stehen:
-            # bleibt an der Prognose, weil sie Runden ueberlebt, in denen die
-            # Staffel nicht neu simuliert wird.
-            attr(ergebnisse[[key]], "sperr_reserven") <- sperrbar$reserve
-            attr(ergebnisse[[key]], "sperr_erst") <- sperrbar$erst
-          }
+            groupOfTeam = eingaben$zuordnung, relegationPlaces = eingaben$plaetze,
+            toreSlope = eingaben$tormodell$tore_slope,
+            toreIntercept = eingaben$tormodell$tore_intercept,
+            eligibilityMasks = eingaben$masken,
+            trackedTeams = eingaben$verfolgt,
+            trackedDirectPlaces = eingaben$direktplaetze,
+            trackedPlayoffPlaces = eingaben$playoffplaetze
+          ), eingaben)
           beendet[[key]] <- beendet_new[[key]]
 
           # Grundlage des Chancen-Verlaufs ist genau dieser Lauf. Scheitert das
@@ -792,7 +696,7 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
           # rl_aufstiegsprognose(); deshalb duerfen sie hier nie hinein.
           # test-league_registry.R pinnt, dass sie keine `restrictions`
           # tragen.)
-          if (!is.null(masken) && has_promotion_restriction(liga_ids[[key]])) {
+          if (has_promotion_restriction(liga_ids[[key]])) {
             rang <- attr(ergebnisse[[key]], "eligible_rank_probabilities")[[1]]
             if (is.null(rang)) {
               stop("Engine lieferte keinen Rang unter den Berechtigten fuer ", key)
@@ -884,190 +788,27 @@ update_all_leagues_loop <- function(duration = 480, loops = 31, initial_wait = 0
       # ist eine Doppelsumme ueber BEIDE Staffeln. Simuliert der Loop nur
       # Nord neu, aendert sich Bayerns Aufstiegswahrscheinlichkeit mit --
       # ohne dass Bayern selbst neu gerechnet wurde.
-      #
-      # Reihenfolge: erst Aufstieg, dann Abstieg. Nords Absteigerzahl haengt
-      # am eigenen Meisteraufstieg (NFV-SpO Par. 6 Abs. 3 a.E.), und die
-      # Zahl steht erst, wenn die Aufstiegsspalte da ist.
       rl_keys <- Filter(function(k) !is.null(league_registry()[[k]]$staffel),
                         liga_keys)
       if (length(rl_keys) > 0) {
-        rl_staffel <- stats::setNames(
-          vapply(rl_keys, function(k) league_registry()[[k]]$staffel, character(1)),
-          rl_keys
-        )
-
-        # Welche zwei Staffeln die Aufstiegsspiele bestreiten, sagt die
-        # Rotation der Saison -- nicht eine Liste von Namen hier. Ist die
-        # Saison nicht belegt, bleibt playoff leer und der ganze Block
-        # entfaellt still.
-        playoff <- tryCatch(aufstiegsmodus(saison)$playoff,
-                            error = function(e) character(0))
-
-        # Prognosen der Playoff-Staffeln: der HAUPTLAUF, derselbe, aus dem
-        # die Meisterspalte der Aufstiegsseite kommt (#291). Einen
-        # Malus-Lauf gibt es fuer die Regionalligen nicht mehr (ADR 0008,
-        # Nachtrag 2026-10-17). Aufstieg <= Meister gilt dabei nur, solange
-        # niemand verzichtet; mit Verzicht erbt der naechste Berechtigte
-        # (ADR 0009), und die Siegquote rechnet auf P(erster Berechtigter).
-        # Dynamische Aufstiegssperre (#322): P(S) aus dem Abstieg der
-        # Erstmannschaften. Jede Runde neu gemischt, nicht nur wenn die
-        # Staffel simuliert wurde -- die Gewichte aendern sich mit der
-        # 2. Bundesliga und der 3. Liga. Die Rohprognose in `ergebnisse`
-        # (Liste der 2^k Masken) bleibt dafuer unberuehrt.
-        sperre <- NULL
-        tryCatch({
-          muster <- attr(ergebnisse[["zweite_bundesliga"]], "tracked_class_patterns")
-          p_nieder <- attr(ergebnisse[["zweite_bundesliga_gesamt"]], "p_abstieg_niederlage")
-          if (!is.null(muster) && !is.null(p_nieder)) {
-            sperre <- list(verteilung = sperrverteilung(muster, p_nieder), erst = list())
-          } else if (!is.null(muster) || any(vapply(rl_keys, function(k) {
-            !is.null(attr(ergebnisse[[k]], "sperr_reserven"))
-          }, logical(1)))) {
-            message(sprintf(
-              paste0("Loop %d: dynamische Aufstiegssperre: keine Abstiegsverteilung ",
-                     "der 2. Bundesliga bzw. keine Relegationsquote -- die Staffeln ",
-                     "rechnen ohne die Sperre."), i
-            ))
-          }
-        }, error = function(e) {
-          message(sprintf(
-            "Loop %d: dynamische Aufstiegssperre uebersprungen: %s",
-            i, conditionMessage(e)
-          ))
-        })
-
-        # Die Prognose einer Staffel mit eingemischter Sperre (oder die
-        # Rohprognose, wo es keine gibt).
-        gemischt <- function(k) {
-          prognose <- ergebnisse[[k]]
-          reserven <- attr(prognose, "sperr_reserven")
-          erst <- attr(prognose, "sperr_erst")
-          if (is.null(sperre) || is.null(reserven)) {
-            return(prognose)
-          }
-          sperre$erst[[rl_staffel[[k]]]] <<- erst
-          mit_sperrmischung(
-            prognose,
-            sperr_gewichte(sperre$verteilung, erst),
-            risiko = sperr_risiko(sperre$verteilung, reserven, erst)
-          )
-        }
-
-        prognosen <- list()
+        # Ein Aufruf von /league-details je Playoff-Staffel, und nur fuer sie:
+        # Die Direktaufsteiger brauchen keine Zweikampfquote, also auch keine
+        # aktuelle ELO. spielplaene[[k]] fehlt, wenn k diese Runde nicht
+        # erfolgreich abgerufen/transformiert wurde (Issue #208-Isolation) --
+        # die alte Prognose bleibt dann stehen, nur die aktuelle ELO fuer die
+        # Siegquote fehlt fuer diese Runde.
         aktuelle_elos <- list()
-        for (k in rl_keys[rl_staffel[rl_keys] %in% playoff]) {
-          prognose <- ergebnisse[[k]]
-          if (is.null(prognose) || is.null(rownames(as.matrix(prognose)))) {
+        for (k in rl_playoff_keys(rl_keys, saison)) {
+          if (is.null(ergebnisse[[k]]) || is.null(spielplaene[[k]]) ||
+                is.null(rownames(as.matrix(ergebnisse[[k]])))) {
             next
           }
-          prognosen[[rl_staffel[[k]]]] <- tryCatch(gemischt(k), error = function(e) {
-            message(sprintf("Loop %d: Sperre fuer %s uebersprungen: %s", i, k,
-                            conditionMessage(e)))
-            prognose
-          })
-          # spielplaene[[k]] fehlt, wenn k diese Runde nicht erfolgreich
-          # abgerufen/transformiert wurde (Issue #208-Isolation) -- die alte
-          # Prognose bleibt dann stehen (s. oben), nur die aktuelle ELO fuer
-          # die Siegquote fehlt fuer diese Runde.
-          if (is.null(spielplaene[[k]])) {
-            next
-          }
-          # Ein Aufruf von /league-details je Playoff-Staffel, und nur fuer
-          # sie: Die Direktaufsteiger brauchen keine Zweikampfquote, also
-          # auch keine aktuelle ELO.
-          elo <- rl_aktuelle_elo(spielplaene[[k]], goal_model_args(liga_ids[[k]]))
-          if (!is.null(elo)) {
-            aktuelle_elos[[rl_staffel[[k]]]] <- elo
-          }
+          aktuelle_elos[[k]] <- rl_aktuelle_elo(spielplaene[[k]], goal_model_args(liga_ids[[k]]))
         }
-
-        aufstiegsspalten <- rl_aufstiegsspalten(
-          prognosen, aktuelle_elos, saison, sperre = sperre
+        ergebnisse <- rl_kopplung(
+          ergebnisse, rl_keys, aktuelle_elos, drittliga_zaehlung, saison,
+          meldung = function(text) message(sprintf("Loop %d: %s", i, text))
         )
-        for (k in rl_keys) {
-          spalte <- aufstiegsspalten[[rl_staffel[[k]]]]
-          if (!is.null(spalte)) {
-            ergebnisse[[paste0(k, "_aufstieg")]] <- spalte
-          }
-        }
-
-        # Direktstaffeln mit Aufstiegsverzicht: Aufstieg = P(erster
-        # Berechtigter) statt P(Meister) (#320). Nur fuer Staffeln, in denen
-        # tatsaechlich jemand verzichtet.
-        direkt_prognosen <- list()
-        for (k in rl_keys) {
-          if (!is.null(ergebnisse[[k]])) {
-            direkt_prognosen[[rl_staffel[[k]]]] <- tryCatch(gemischt(k), error = function(e) {
-              message(sprintf("Loop %d: Sperre fuer %s uebersprungen: %s", i, k,
-                              conditionMessage(e)))
-              ergebnisse[[k]]
-            })
-          }
-        }
-        direktspalten <- rl_direktaufstiegsspalten(direkt_prognosen, saison)
-        for (k in rl_keys) {
-          spalte <- direktspalten[[rl_staffel[[k]]]]
-          if (!is.null(spalte)) {
-            ergebnisse[[paste0(k, "_aufstieg")]] <- spalte
-          }
-        }
-
-        # Ohne Zaehlung der 3. Liga gibt es keine Abstiegsspalte -- und
-        # zwar gar keine, statt einer aus dem Nichts gebauten. Der
-        # Generator ueberspringt die RL-Seiten dann von selbst.
-        if (!is.null(drittliga_zaehlung)) {
-          for (k in rl_keys) {
-            prognose <- ergebnisse[[k]]
-            if (is.null(prognose) || is.null(rownames(as.matrix(prognose)))) {
-              next
-            }
-            # P(Meister steigt auf) nur fuer Nord; die Kopplung wirkt nur
-            # dort (bei Bayern stellt der Aufstieg die Sollstaerke her,
-            # statt sie zu unterschreiten).
-            p_meister <- 0
-            if (identical(rl_staffel[[k]], "Nord")) {
-              eigene <- ergebnisse[[paste0(k, "_aufstieg")]]
-              if (is.null(eigene)) next
-              p_meister <- sum(eigene$Aufstieg)
-            }
-            # Abstiegsfolge der Sperre (#331): Gesperrte Reserven ruecken ans
-            # Tabellenende. Aus der ROHPROGNOSE gelesen (Liste der 2^k
-            # Masken), nicht aus der gemischten. Fehlt die Sperrverteilung,
-            # rechnet die Staffel wie ohne Sperre -- die Meldung dazu steht
-            # schon oben; ein Fehler hier faellt genauso zurueck wie beim
-            # Aufstieg.
-            sperre_k <- tryCatch(
-              sperre_fuer_abstieg(prognose, sperre$verteilung),
-              error = function(e) {
-                message(sprintf("Loop %d: Sperre fuer %s uebersprungen: %s", i, k,
-                                conditionMessage(e)))
-                NULL
-              }
-            )
-            # An dieser Stelle sind die Voraussetzungen bereits geprueft:
-            # Zaehlung vorhanden, Prognose vorhanden, Staffel bekannt. Ein
-            # Fehler ist hier also KEIN erwartbarer Zustand (wie eine
-            # unbelegte Saison oder ein Team ohne Region), sondern ein
-            # echter Defekt -- und der darf nicht lautlos zu einer fehlenden
-            # Seite werden. Die Seite entfaellt trotzdem, statt den Lauf zu
-            # stoppen; aber der Grund steht im Log.
-            spalte <- tryCatch(
-              rl_abstiegsprognose(rl_staffel[[k]], prognose, drittliga_zaehlung,
-                                  p_meister_aufstieg = p_meister,
-                                  sperre = sperre_k),
-              error = function(e) {
-                message(sprintf(
-                  "Abstiegskopplung %s uebersprungen: %s",
-                  rl_staffel[[k]], conditionMessage(e)
-                ))
-                NULL
-              }
-            )
-            if (!is.null(spalte)) {
-              ergebnisse[[paste0(k, "_abstieg")]] <- spalte
-            }
-          }
-        }
       }
 
       # Regenerate the static site if simulations have been executed OR any

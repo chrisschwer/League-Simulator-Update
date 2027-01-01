@@ -279,3 +279,155 @@ rl_direktaufstiegsspalten <- function(prognosen, saison) {
   }
   spalten
 }
+
+#' Die Schluessel der Staffeln, die in dieser Saison die Aufstiegsspiele
+#' bestreiten. Das sagt die Rotation der Saison, keine Liste von Namen hier;
+#' ist die Saison nicht belegt, ist das Ergebnis leer.
+rl_playoff_keys <- function(rl_keys, saison) {
+  playoff <- tryCatch(aufstiegsmodus(saison)$playoff, error = function(e) character(0))
+  Filter(function(k) league_registry()[[k]]$staffel %in% playoff, rl_keys)
+}
+
+#' P(S), die Verteilung der dynamischen Aufstiegssperre (#322), aus den
+#' Prognosen der 2. Bundesliga und der Relegation gegen die 3. Liga. NULL,
+#' wenn eine Quelle fehlt; die Staffeln rechnen dann ohne die Sperre.
+#'
+#' @param ergebnisse,keys,meldung Wie in rl_kopplung().
+rl_sperrverteilung <- function(ergebnisse, keys, meldung) {
+  tryCatch({
+    muster <- attr(ergebnisse[["zweite_bundesliga"]], "tracked_class_patterns")
+    p_nieder <- attr(ergebnisse[["zweite_bundesliga_gesamt"]], "p_abstieg_niederlage")
+    if (!is.null(muster) && !is.null(p_nieder)) {
+      return(sperrverteilung(muster, p_nieder))
+    }
+    if (!is.null(muster) || any(vapply(keys, function(k) {
+      !is.null(attr(ergebnisse[[k]], "sperr_reserven"))
+    }, logical(1)))) {
+      meldung(paste0(
+        "dynamische Aufstiegssperre: keine Abstiegsverteilung der 2. Bundesliga ",
+        "bzw. keine Relegationsquote -- die Staffeln rechnen ohne die Sperre."
+      ))
+    }
+    NULL
+  }, error = function(e) {
+    meldung(paste0("dynamische Aufstiegssperre uebersprungen: ", conditionMessage(e)))
+    NULL
+  })
+}
+
+#' Die Prognose einer Staffel mit eingemischter Sperre; ohne Verteilung oder
+#' ohne sperrbare Reserven die Rohprognose.
+rl_prognose_mischen <- function(prognose, verteilung) {
+  reserven <- attr(prognose, "sperr_reserven")
+  if (is.null(verteilung) || is.null(reserven)) {
+    return(prognose)
+  }
+  erst <- attr(prognose, "sperr_erst")
+  mit_sperrmischung(prognose, sperr_gewichte(verteilung, erst),
+                    risiko = sperr_risiko(verteilung, reserven, erst))
+}
+
+#' Aufstiegs- und Abstiegsspalten der Regionalligen aus den Rohprognosen.
+#'
+#' Reine Rechnung auf vorhandenen Ergebnissen, keine Simulation. Reihenfolge:
+#' erst Aufstieg, dann Abstieg. Nords Absteigerzahl haengt am eigenen
+#' Meisteraufstieg (NFV-SpO Par. 6 Abs. 3 a.E.), und die Zahl steht erst, wenn
+#' die Aufstiegsspalte da ist.
+#'
+#' @param ergebnisse Benannte Liste: die Rohprognosen der Staffeln unter ihrem
+#'   Schluessel, dazu `zweite_bundesliga` und `zweite_bundesliga_gesamt` fuer
+#'   die Sperre. Fertige Spalten einer frueheren Runde (`<key>_aufstieg`)
+#'   gelten weiter, wo diese Runde keine neue entsteht.
+#' @param keys Schluessel der Staffeln, die gerechnet werden.
+#' @param elos Benannte Liste Schluessel -> aktuelle ELO der Playoff-Staffeln.
+#' @param zaehlung Drittliga-Absteiger je Staffel (relegation_group_counts) oder
+#'   NULL: Ohne sie gibt es keine Abstiegsspalte, und der Generator
+#'   ueberspringt die RL-Seiten von selbst.
+#' @param saison Startjahr der Saison.
+#' @param meldung Nimmt den Text einer Rueckfallstufe entgegen.
+#' @return `ergebnisse`, ergaenzt um `<key>_aufstieg` und `<key>_abstieg`.
+rl_kopplung <- function(ergebnisse, keys, elos, zaehlung, saison, meldung = message) {
+  staffel_von <- function(k) league_registry()[[k]]$staffel
+  verteilung <- rl_sperrverteilung(ergebnisse, keys, meldung)
+  mischen <- function(k) {
+    tryCatch(rl_prognose_mischen(ergebnisse[[k]], verteilung), error = function(e) {
+      meldung(sprintf("Sperre fuer %s uebersprungen: %s", k, conditionMessage(e)))
+      ergebnisse[[k]]
+    })
+  }
+
+  # Prognosen der Playoff-Staffeln: der HAUPTLAUF, derselbe, aus dem die
+  # Meisterspalte der Aufstiegsseite kommt (#291). Einen Malus-Lauf gibt es
+  # fuer die Regionalligen nicht mehr (ADR 0008, Nachtrag 2026-10-17).
+  # Aufstieg <= Meister gilt dabei nur, solange niemand verzichtet; mit
+  # Verzicht erbt der naechste Berechtigte (ADR 0009), und die Siegquote
+  # rechnet auf P(erster Berechtigter).
+  prognosen <- list()
+  playoff_elos <- list()
+  sperre <- if (is.null(verteilung)) NULL else list(verteilung = verteilung, erst = list())
+  for (k in rl_playoff_keys(keys, saison)) {
+    if (is.null(ergebnisse[[k]]) || is.null(rownames(as.matrix(ergebnisse[[k]])))) {
+      next
+    }
+    staffel <- staffel_von(k)
+    prognosen[[staffel]] <- mischen(k)
+    playoff_elos[[staffel]] <- elos[[k]]
+    if (!is.null(sperre)) sperre$erst[[staffel]] <- attr(ergebnisse[[k]], "sperr_erst")
+  }
+  spalten <- rl_aufstiegsspalten(prognosen, playoff_elos, saison, sperre = sperre)
+
+  # Direktstaffeln mit Aufstiegsverzicht: Aufstieg = P(erster Berechtigter)
+  # statt P(Meister) (#320). Nur fuer Staffeln, in denen tatsaechlich jemand
+  # verzichtet oder gesperrt sein kann.
+  direkt <- list()
+  for (k in keys) {
+    if (!is.null(ergebnisse[[k]])) direkt[[staffel_von(k)]] <- mischen(k)
+  }
+  spalten <- c(spalten, rl_direktaufstiegsspalten(direkt, saison))
+  for (k in keys) {
+    spalte <- spalten[[staffel_von(k)]]
+    if (!is.null(spalte)) ergebnisse[[paste0(k, "_aufstieg")]] <- spalte
+  }
+
+  if (is.null(zaehlung)) {
+    return(ergebnisse)
+  }
+  for (k in keys) {
+    prognose <- ergebnisse[[k]]
+    if (is.null(prognose) || is.null(rownames(as.matrix(prognose)))) {
+      next
+    }
+    # P(Meister steigt auf) nur fuer Nord; die Kopplung wirkt nur dort (bei
+    # Bayern stellt der Aufstieg die Sollstaerke her, statt sie zu
+    # unterschreiten).
+    p_meister <- 0
+    if (identical(staffel_von(k), "Nord")) {
+      eigene <- ergebnisse[[paste0(k, "_aufstieg")]]
+      if (is.null(eigene)) next
+      p_meister <- sum(eigene$Aufstieg)
+    }
+    # Abstiegsfolge der Sperre (#331): Gesperrte Reserven ruecken ans
+    # Tabellenende. Aus der ROHPROGNOSE gelesen (Liste der 2^k Masken), nicht
+    # aus der gemischten.
+    sperre_k <- tryCatch(sperre_fuer_abstieg(prognose, verteilung), error = function(e) {
+      meldung(sprintf("Sperre fuer %s uebersprungen: %s", k, conditionMessage(e)))
+      NULL
+    })
+    # Die Voraussetzungen sind hier geprueft. Ein Fehler ist also KEIN
+    # erwartbarer Zustand (wie eine unbelegte Saison oder ein Team ohne
+    # Region), sondern ein echter Defekt -- und der darf nicht lautlos zu einer
+    # fehlenden Seite werden. Die Seite entfaellt trotzdem, statt den Lauf zu
+    # stoppen; aber der Grund steht im Log.
+    spalte <- tryCatch(
+      rl_abstiegsprognose(staffel_von(k), prognose, zaehlung,
+                          p_meister_aufstieg = p_meister, sperre = sperre_k),
+      error = function(e) {
+        meldung(sprintf("Abstiegskopplung %s uebersprungen: %s",
+                        staffel_von(k), conditionMessage(e)))
+        NULL
+      }
+    )
+    if (!is.null(spalte)) ergebnisse[[paste0(k, "_abstieg")]] <- spalte
+  }
+  ergebnisse
+}
