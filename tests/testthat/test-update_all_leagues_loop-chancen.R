@@ -184,14 +184,14 @@ test_that("Durchlauf mit allen Regionalligen: Verlauf im Einklang mit der Ligase
     for (key in grep("^rl_", names(.CHANCEN_RL_LIGEN), value = TRUE)) {
       abstieg <- s$ergebnisse[[paste0(key, "_abstieg")]]
       for (t in s$chancen[[key]]$teams) {
-        expect_equal(t$verlauf$Abstieg[5], abstieg[t$kuerzel, "Abstieg"], tolerance = 1e-9,
+        expect_equal(utils::tail(t$verlauf$Abstieg, 1), abstieg[t$kuerzel, "Abstieg"], tolerance = 1e-9,
                      info = paste(key, t$kuerzel))
       }
       expect_length(s$chancen[[key]]$teams, 18L)
     }
   }
   # Runde 2 kennt nur neue Drittliga-Ergebnisse; Nordost rechnet sie ein.
-  nordost <- function(s) lapply(s$chancen$rl_nordost$teams, function(t) t$verlauf$Abstieg[5])
+  nordost <- function(s) lapply(s$chancen$rl_nordost$teams, function(t) utils::tail(t$verlauf$Abstieg, 1))
   expect_false(identical(nordost(seiten[[1]]), nordost(seiten[[2]])))
   # Nachgerechnet wurde nach Runde 1; geschrieben werden auch die RL-Seiten.
   expect_true(file.exists(file.path(out, "rl-nord-chancen.html")))

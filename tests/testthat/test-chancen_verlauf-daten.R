@@ -20,7 +20,8 @@ test_that("Kopfdaten: Version, Liga, Saison, Stand mit Berliner Zeitversatz", {
   u <- chancen_umgebung()
   u$lauf(chancen_spiele(2))
   d <- u$daten()
-  expect_identical(names(d), c("version", "liga", "saison", "stand", "zonen", "stichtage", "teams"))
+  expect_identical(names(d), c("version", "liga", "saison", "stand", "zonen", "stichtage", "vergleich",
+                                 "teams"))
   expect_identical(d$version, 1L)
   expect_identical(d$liga, "Bundesliga")
   expect_identical(d$saison, "2026/27")
@@ -111,4 +112,22 @@ test_that("ein Verein der Tabelle ohne Prognose ist ein Fehler, keine leere Zeil
   entry <- chancen_entry(fx)
   entry$tabelle$kuerzel[1] <- "XXX"
   expect_error(u$cv$chancen_daten("bundesliga", entry, Sys.time(), speicher = u$speicher), "XXX")
+})
+
+test_that("verglichen wird mit dem Stand vor dem zuletzt abgeschlossenen Spieltag", {
+  vergleich <- function(fixtures) {
+    u <- chancen_umgebung()
+    u$lauf(fixtures)
+    u$daten()$vergleich
+  }
+  # Spieltage am 22./23.08., 29./30.08., 05./06.09. mit je neun Spielen.
+  expect_identical(vergleich(chancen_spiele(3)), "2026-08-30")
+  # Angefangen ist nicht abgeschlossen: Der dritte Spieltag zaehlt erst, wenn er fertig ist.
+  expect_identical(vergleich(chancen_ergebnis(chancen_spiele(2), 19, 1, 0)), "2026-08-23")
+  # Ein verschobenes Spiel haelt den Spieltag nicht offen.
+  expect_identical(vergleich(chancen_ergebnis(chancen_spiele(3), 27, NA, NA, "PST")), "2026-08-30")
+  # Erster Spieltag, fertig oder nicht, und vor der Saison: die Prognose vor dem ersten Spiel.
+  expect_identical(vergleich(chancen_spiele(1)), NA_character_)
+  expect_identical(vergleich(chancen_ergebnis(chancen_spiele(0), 1, 1, 0)), NA_character_)
+  expect_identical(vergleich(chancen_spiele(0)), NA_character_)
 })

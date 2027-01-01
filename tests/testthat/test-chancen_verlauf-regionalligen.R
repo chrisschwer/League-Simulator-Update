@@ -112,7 +112,7 @@ test_that("ein neuer Spieltag raeumt ueberholte Zwischenergebnisse weg und behae
   expect_lte(length(u$speicher$duelle), 5L)
 })
 
-test_that("aendert sich nur die 3. Liga, zieht der letzte Punkt nach und die frueheren bleiben", {
+test_that("spielt nur die 3. Liga weiter, kommen ihre Spieltage als Punkte dazu und die frueheren bleiben", {
   u <- chancen_rl_umgebung()
   u$lauf(chancen_rl_stand())
   u$rechnen()
@@ -121,8 +121,20 @@ test_that("aendert sich nur die 3. Liga, zieht der letzte Punkt nach und die fru
   stand$dritte_liga <- chancen_spiele(3, chancen_rl_ligateams(u$teams, "dritte_liga"))
   u$lauf(stand)
   neu <- u$punkte("rl_nordost")
-  expect_identical(names(neu), names(alt))
-  expect_identical(unname(cvrl_gleich(alt, neu)), c(TRUE, TRUE, TRUE, TRUE, FALSE))
+  # Die Linie reicht bis zum letzten Spiel mit Einfluss, nicht nur bis zum
+  # letzten eigenen; ihr Ende ist die Zahl der Ligaseite.
+  expect_identical(names(neu), c(names(alt), "2026-09-05", "2026-09-06"))
+  expect_true(all(cvrl_gleich(alt, neu[names(alt)])))
+  abstieg <- u$ergebnisse()$rl_nordost_abstieg
+  expect_equal(unname(neu[["2026-09-06"]][rownames(abstieg), "Abstieg"]), abstieg$Abstieg,
+               tolerance = 1e-9)
+  # Samstag fehlt noch. Er kostet nur den Lauf der 3. Liga; die Staffeln selbst
+  # haben nicht gespielt.
+  expect_null(neu[["2026-09-05"]])
+  u$rechnen()
+  expect_identical(names(u$laeufe()), "D")
+  expect_identical(as.integer(u$laeufe()), 1L)
+  expect_false(is.null(u$punkte("rl_nordost")[["2026-09-05"]]))
 })
 
 test_that("fehlt eine gekoppelte Liga, ruht nur der Verlauf der Regionalligen", {
@@ -141,4 +153,34 @@ test_that("festgehalten wird jede Liga nach denen, an denen sie haengt", {
   r <- cv$chancen_reihenfolge(c("rl_nord", "dritte_liga", "rl_bayern", "rl_west"), 2026)
   expect_setequal(r, c("rl_nord", "dritte_liga", "rl_bayern", "rl_west"))
   expect_identical(r[c(1, 4)], c("dritte_liga", "rl_nord"))
+})
+
+test_that("ein Nachholspieltag in Bayern erscheint bei Nord, bei den anderen Staffeln nicht", {
+  u <- chancen_rl_umgebung()
+  stand <- chancen_rl_stand()
+  stand$rl_bayern <- chancen_spiele(3, chancen_rl_ligateams(u$teams, "rl_bayern"))
+  u$lauf(stand)
+  letzter <- vapply(stats::setNames(cvrl_staffeln, cvrl_staffeln),
+                    function(key) utils::tail(names(u$punkte(key)), 1), character(1))
+  expect_identical(unname(letzter[c("rl_nord", "rl_bayern")]), rep("2026-09-06", 2))
+  expect_identical(unname(letzter[c("rl_nordost", "rl_west", "rl_suedwest")]), rep("2026-08-30", 3))
+})
+
+test_that("Tage vor dem ersten eigenen Spiel sind keine Punkte", {
+  u <- chancen_rl_umgebung()
+  stand <- chancen_rl_stand()
+  stand$rl_west <- chancen_spiele(0, chancen_rl_ligateams(u$teams, "rl_west"))
+  u$lauf(stand)
+  expect_identical(names(u$punkte("rl_west")), "Start")
+})
+
+test_that("spielen nur noch andere Ligen, bleibt der Vergleich beim letzten eigenen Spieltag", {
+  u <- chancen_rl_umgebung()
+  stand <- chancen_rl_stand()
+  stand$dritte_liga <- chancen_spiele(3, chancen_rl_ligateams(u$teams, "dritte_liga"))
+  u$lauf(stand)
+  entry <- chancen_entry(stand$rl_west, chancen_rl_ligateams(u$teams, "rl_west"))
+  d <- u$cv$chancen_daten("rl_west", entry, Sys.time(), speicher = u$speicher)
+  expect_identical(utils::tail(d$stichtage, 1), "2026-09-06")
+  expect_identical(d$vergleich, "2026-08-23")
 })

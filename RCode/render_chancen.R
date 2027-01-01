@@ -9,13 +9,22 @@
   "steht die Prognose vor dem ersten Spiel, ganz rechts die aktuelle. Farbig sind die bis ",
   "zu drei derzeit wahrscheinlichsten Saisonausgänge; gestrichelte Linien führen in ",
   "weitere Spiele, also Relegation, Qualifikation oder Aufstiegsspiele. Frühere Werte sind mit dem heutigen ",
-  "Modell nachgerechnet und können von dem abweichen, was damals hier stand. Die ",
-  "Veränderung gilt in Prozentpunkten seit dem vorigen Tag mit Ergebnissen."
+  "Modell nachgerechnet und können von dem abweichen, was damals hier stand."
 )
+# Wogegen die Spalte "zuletzt" rechnet.
+.chancen_lead_vergleich <- function(vergleich) {
+  paste0(" Die Veränderung („zuletzt“) gilt in Prozentpunkten gegenüber ", if (is.na(vergleich)) {
+    "der Prognose vor dem ersten Spiel."
+  } else {
+    paste0("dem Stand vom ", format(as.Date(vergleich), "%d.%m."),
+           ", vor dem letzten abgeschlossenen Spieltag.")
+  })
+}
 # Nur auf den Seiten der Regionalligen.
 .CHANCEN_LEAD_RL <- paste0(
   " Die Abstiegsgefahr hängt auch davon ab, wie viele Drittligisten in diese Staffel ",
-  "absteigen; sie kann sich deshalb ohne eigenes Spiel ändern."
+  "absteigen; sie kann sich deshalb ohne eigenes Spiel ändern. Die Linien laufen daher ",
+  "bis zum letzten Spieltag aller Ligen, die Einfluss haben."
 )
 .CHANCEN_HINWEIS <- paste0(
   "Ein Klick auf einen Ausgang in der Legende hebt ihn bei allen Vereinen hervor, ein ",
@@ -213,7 +222,7 @@
 .chancen_zeile <- function(zone, werte, daten) {
   n <- length(werte)
   begonnen <- n > 1L
-  vorher <- if (begonnen) werte[n - 1L] else NA_real_
+  vorher <- werte[match(daten$vergleich, daten$stichtage)]
   delta <- if (is.na(vorher)) "–" else .vorzeichen(100 * (werte[n] - vorher), 1)
   esc <- function(x) htmltools::htmlEscape(x)
   paste0(
@@ -326,7 +335,7 @@ render_chancen_page <- function(view, daten, output_dir, now = Sys.time(), mtime
     "<p class=\"eyebrow\">Saisonausgänge im Verlauf</p>\n",
     "<h2>", trimws(paste("Chancen", liga, daten$saison)), "</h2>\n",
     if (begonnen) paste0(
-      "<p class=\"sectionlead\">", .CHANCEN_LEAD,
+      "<p class=\"sectionlead\">", .CHANCEN_LEAD, .chancen_lead_vergleich(daten$vergleich),
       if (startsWith(view$slug, "rl-")) .CHANCEN_LEAD_RL, "</p>\n",
       "<p class=\"sectionlead\" id=\"chancen-hinweis\" hidden>", .CHANCEN_HINWEIS, "</p>\n",
       .chancen_legende_html(daten)

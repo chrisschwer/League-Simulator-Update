@@ -10,6 +10,7 @@ cjs_seite <- function(envir = parent.frame()) {
   }
   daten <- list(version = 1L, liga = "Bundesliga", saison = "2026/27", stand = "2026-12-30T11:00:00+01:00",
                 zonen = zonen, stichtage = c(NA, "2026-08-22", "2026-08-29"),
+                vergleich = "2026-08-22",
                 teams = list(verein(101, c("Mittelfeld", "Abstieg")), verein(102, "Meister")))
   dir <- withr::local_tempdir(.local_envir = envir)
   pfad <- gen$render_chancen_page(unclass(gen$league_views())$bundesliga, daten, dir)

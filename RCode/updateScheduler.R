@@ -249,7 +249,10 @@ starte_loop <- function(...) {
 
 # Der Kaltstart des Chancen-Verlaufs faellt in den Frueh-Lauf: Nachts wartet
 # niemand, und der Tageslauf desselben Prozesses nutzt die Punkte weiter.
-FRUEHLAUF_CHANCEN_BUDGET_S <- 600
+# Auf dem Server kostet ein Punkt rund 0,5 s: zur Winterpause gut vier Minuten,
+# am Saisonende etwa das Doppelte. Der Rest ist Reserve; der Lauf endet, sobald
+# nichts mehr fehlt.
+FRUEHLAUF_CHANCEN_BUDGET_S <- 3600
 
 # Der Frueh-Lauf als Ganzes: planen, warten, Marker setzen, Kontingent
 # pruefen, EINEN Zyklus fahren. Fehler (R-Fehler) kosten den Tag nicht.
