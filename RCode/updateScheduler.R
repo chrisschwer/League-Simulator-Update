@@ -68,7 +68,7 @@ DURATION <- local({
   gesetzt <- Sys.getenv("DURATION")
   if (nzchar(gesetzt)) as.numeric(gesetzt) else SCHEDULE_WINDOW_MINUTES
 })
-SEASON <- Sys.getenv("SEASON", format(Sys.Date(), "%Y"))
+SEASON <- Sys.getenv("SEASON")
 RUST_API_URL <- Sys.getenv("RUST_API_URL", "http://localhost:8080")
 
 # Validate environment
@@ -76,7 +76,8 @@ if (RAPIDAPI_KEY == "") {
   stop("ERROR: RAPIDAPI_KEY environment variable not set")
 }
 
-# Auto-detect season if not set
+# Auto-detect season if unset or empty: a season starts in July and keeps the
+# year it started in.
 if (SEASON == "") {
   current_month <- as.numeric(format(Sys.Date(), "%m"))
   current_year <- as.numeric(format(Sys.Date(), "%Y"))
